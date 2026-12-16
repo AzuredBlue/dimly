@@ -35,6 +35,10 @@ impl Worker {
                     Some(v) => retry(|| backend.set(v)).map(|_| v),
                     None => retry(|| backend.get()),
                 };
+                // A read that finished after a newer set was queued is stale.
+                if set.is_none() && s.0.lock().unwrap().set.is_some() {
+                    continue;
+                }
                 let value = result.map_or(-1, |v| v as isize);
                 unsafe {
                     let _ = PostMessageW(
