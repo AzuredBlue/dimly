@@ -48,6 +48,9 @@ use worker::{WM_BRIGHTNESS, Worker};
 const REOPEN_GUARD: Duration = Duration::from_millis(300);
 /// Displays are enumerated again this long after the last of a burst of display changes.
 const REENUMERATE_DELAY: Duration = Duration::from_millis(1500);
+/// After a rebuild, the levels are sent again once more: many monitors ignore DDC/CI for a few
+/// seconds after waking.
+const RESTORE_AGAIN: Duration = Duration::from_secs(5);
 /// A display whose call has not returned after this long is shown as not ready until it does.
 const HUNG_AFTER: Duration = Duration::from_millis(2500);
 /// Displays are enumerated again after these delays while one is missing or failing, then not until
@@ -205,6 +208,17 @@ impl App {
         }
     }
 
+    /// Sends every known level again: a monitor can come back from sleep, a lock or a power cycle
+    /// at its own level.
+    fn restore(&mut self) {
+        for i in 0..self.entries.len() {
+            let e = &self.entries[i];
+            if let Some(v) = self.unsent.get(&e.id).copied().or(e.value) {
+                self.set(i, v);
+            }
+        }
+    }
+
     /// Sends display `i` its current value again, after its range or offset changed.
     fn reapply(&mut self, i: usize) {
         let group = self.groups().into_iter().find(|g| g.contains(&i));
@@ -235,6 +249,7 @@ thread_local! {
     /// The wheel hook, and the tray icon rect it was installed for.
     static HOOK: Cell<Option<(HHOOK, RECT)>> = const { Cell::new(None) };
     static REENUMERATE: Timer = Timer::default();
+    static RESTORE: Timer = Timer::default();
     static HUNG_CHECK: Timer = Timer::default();
     /// Counts enumerations started; only the latest one's result is used.
     static GENERATION: Cell<u32> = const { Cell::new(0) };
@@ -531,11 +546,7 @@ fn rebuild(displays: Vec<display::Display>, complete: bool, hwnd: HWND) {
         let old_groups = std::mem::take(&mut a.groups);
         let old = std::mem::take(&mut a.entries);
         a.entries = entries(displays, hwnd, &old);
-        for i in 0..a.entries.len() {
-            if let Some(&v) = a.unsent.get(&a.entries[i].id) {
-                a.set(i, v);
-            }
-        }
+        a.restore();
         let mut size_changed = false;
         if let Some(rows) = &a.rows {
             a.groups = a.groups();
@@ -564,6 +575,11 @@ fn rebuild(displays: Vec<display::Display>, complete: bool, hwnd: HWND) {
                 .collect::<Vec<_>>()
         ));
         size_changed
+    });
+    RESTORE.with(|t| {
+        t.start(TimerMode::SingleShot, RESTORE_AGAIN, || {
+            with_app(App::restore)
+        })
     });
     if size_changed {
         let anchor = TRAY.with_borrow(|t| t.as_ref().and_then(Tray::icon_rect));
