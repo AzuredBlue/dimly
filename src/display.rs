@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use windows::core::Result;
 
 pub trait Brightness: Send {
@@ -12,4 +13,54 @@ pub struct Display {
     pub id: String,
     pub name: String,
     pub backend: Box<dyn Brightness>,
+}
+
+/// Settings keys must be non-empty and unique: repeats get "#2", "#3"... in enumeration order.
+pub fn unique_ids(displays: &mut [Display]) {
+    let mut seen = HashSet::new();
+    for d in displays {
+        // The settings file is tab-separated, one display per line.
+        let mut base = d.id.replace(['\t', '\r', '\n'], " ");
+        if base.is_empty() {
+            base = "display".into();
+        }
+        d.id = base.clone();
+        let mut n = 1;
+        while !seen.insert(d.id.clone()) {
+            n += 1;
+            d.id = format!("{base}#{n}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Dummy;
+
+    impl Brightness for Dummy {
+        fn get(&mut self) -> Result<u32> {
+            Ok(0)
+        }
+
+        fn set(&mut self, _: u32) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn unique_ids() {
+        let mut displays: Vec<Display> = ["", "", "a", "a#2", "a", "b\tc"]
+            .into_iter()
+            .map(|id| Display {
+                id: id.into(),
+                name: String::new(),
+                backend: Box::new(Dummy),
+            })
+            .collect();
+        super::unique_ids(&mut displays);
+        let ids: Vec<&str> = displays.iter().map(|d| d.id.as_str()).collect();
+        assert_eq!(ids, ["display", "display#2", "a", "a#2", "a#3", "b c"]);
+    }
 }

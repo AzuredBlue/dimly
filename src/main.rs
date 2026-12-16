@@ -302,10 +302,12 @@ fn enumerate() -> Vec<display::Display> {
     if let Some(fake) = trace::fake_displays() {
         return fake;
     }
-    ddc::enumerate()
+    let mut displays: Vec<_> = ddc::enumerate()
         .into_iter()
         .chain(wmi::enumerate())
-        .collect()
+        .collect();
+    display::unique_ids(&mut displays);
+    displays
 }
 
 /// Runs `f` from Slint's event loop, which windows must be created from.

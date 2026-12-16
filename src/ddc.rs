@@ -80,23 +80,30 @@ pub fn enumerate() -> Vec<Display> {
     let paths = active_paths();
     let mut displays = Vec::new();
     for hmonitor in hmonitors {
-        let path = gdi_device_name(hmonitor)
-            .and_then(|device| paths.iter().find(|p| p.gdi_device == device));
-        // Internal panels are controlled through WMI.
-        if path.is_some_and(|p| p.internal) {
+        let gdi = gdi_device_name(hmonitor).unwrap_or_default();
+        let matching: Vec<&Path> = paths.iter().filter(|p| p.gdi_device == gdi).collect();
+        // Internal panels are controlled through WMI; in clone mode they share an HMONITOR.
+        if !matching.is_empty() && matching.iter().all(|p| p.internal) {
             continue;
         }
         let physical = physical_monitors(hmonitor);
         // In clone mode the EDID names can't be matched to physical monitors.
-        let path = path.filter(|_| physical.len() == 1);
+        let path = match (&matching[..], physical.len()) {
+            ([p], 1) => Some(*p),
+            _ => None,
+        };
+        let base = matching
+            .iter()
+            .filter_map(|p| p.id.as_deref())
+            .min()
+            .unwrap_or(&gdi);
         for (i, monitor) in physical.into_iter().enumerate() {
             let description = monitor.szPhysicalMonitorDescription;
             let description = utf16(&description);
             displays.push(Display {
-                id: path.map_or_else(
-                    || format!("{}#{i}", gdi_device_name(hmonitor).unwrap_or_default()),
-                    |p| p.device_path.clone(),
-                ),
+                id: path
+                    .and_then(|p| p.id.clone())
+                    .unwrap_or_else(|| format!("{base}#{i}")),
                 name: path
                     .map(|p| p.name.clone())
                     .filter(|n| !n.is_empty())
@@ -138,7 +145,8 @@ fn gdi_device_name(hmonitor: HMONITOR) -> Option<String> {
 
 struct Path {
     gdi_device: String,
-    device_path: String,
+    /// Survives reboots: the monitor's device path, or its EDID ids and connector.
+    id: Option<String>,
     name: String,
     internal: bool,
 }
@@ -197,9 +205,23 @@ fn active_paths() -> Vec<Path> {
                     | DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED
                     | DISPLAYCONFIG_OUTPUT_TECHNOLOGY_UDI_EMBEDDED
             );
+            let device_path = utf16(&target.monitorDevicePath);
+            let edid_valid = unsafe { target.flags.Anonymous.value } & 4 != 0;
+            let id = (!device_path.is_empty())
+                .then_some(device_path)
+                .or_else(|| {
+                    edid_valid.then(|| {
+                        format!(
+                            "edid#{:04x}{:04x}#{}",
+                            target.edidManufactureId,
+                            target.edidProductCodeId,
+                            target.connectorInstance
+                        )
+                    })
+                });
             (!failed).then(|| Path {
                 gdi_device: utf16(&source.viewGdiDeviceName),
-                device_path: utf16(&target.monitorDevicePath),
+                id,
                 name: utf16(&target.monitorFriendlyDeviceName),
                 internal,
             })
