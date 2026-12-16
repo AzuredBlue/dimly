@@ -15,17 +15,20 @@ mod worker;
 use config::Config;
 use slint::{Model, VecModel};
 use std::cell::{Cell, RefCell};
+use std::mem::transmute;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use tray::{Tray, WM_TRAY};
 use ui::{DisplaySettings, Row};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::LibraryLoader::{
+    GetModuleHandleW, GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
+};
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::w;
+use windows::core::{BOOL, PCSTR, PCWSTR, w};
 use worker::{WM_BRIGHTNESS, Worker};
 
 /// A tray click pressed this soon after the flyout closed is the click that closed it.
@@ -196,6 +199,28 @@ fn defer(f: fn()) {
     let _ = slint::invoke_from_event_loop(f);
 }
 
+/// Makes the tray menu follow the app theme, through uxtheme's unnamed exports.
+fn theme_menu(hwnd: HWND) {
+    unsafe {
+        let Ok(uxtheme) = LoadLibraryExW(w!("uxtheme.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32)
+        else {
+            return;
+        };
+        let ordinal = |n: usize| GetProcAddress(uxtheme, PCSTR(n as *const u8));
+        let (Some(set_app_mode), Some(allow_window), Some(flush)) =
+            (ordinal(135), ordinal(133), ordinal(136))
+        else {
+            return;
+        };
+        let set_app_mode: extern "system" fn(i32) -> i32 = transmute(set_app_mode);
+        let allow_window: extern "system" fn(HWND, BOOL) -> BOOL = transmute(allow_window);
+        let flush: extern "system" fn() = transmute(flush);
+        set_app_mode(1); // AllowDark: dark only when apps are
+        let _ = allow_window(hwnd, true.into());
+        flush();
+    }
+}
+
 fn show_menu(hwnd: HWND) {
     unsafe {
         let Ok(menu) = CreatePopupMenu() else { return };
@@ -245,6 +270,13 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
             _ => {}
         },
         WM_BRIGHTNESS => on_brightness(wp.0, lp.0),
+        WM_SETTINGCHANGE
+            if lp.0 != 0
+                && unsafe { PCWSTR(lp.0 as *const u16).to_string() }
+                    .is_ok_and(|s| s == "ImmersiveColorSet") =>
+        {
+            theme_menu(hwnd)
+        }
         #[cfg(feature = "trace")]
         WM_TIMER => {
             let left = CYCLES_LEFT.get();
@@ -289,6 +321,7 @@ fn main() {
             None,
         )
         .unwrap();
+        theme_menu(hwnd);
 
         let entries = ddc::enumerate()
             .into_iter()
