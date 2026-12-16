@@ -82,6 +82,7 @@ Invoke-Run $Cycles {
     Measure-Idle $h "after $Cycles opens:"
     $ms = @(Get-Content $trace | ForEach-Object { [double]($_ -split ' ')[1] })
     $warm = @($ms | Select-Object -Skip 1 | Sort-Object)
+    if ($warm.Count -eq 0) { $warm = @($ms[0]) }
     'open latency     first {0:N1} ms, warm median {1:N1} ms, warm max {2:N1} ms' -f $ms[0], $warm[[int]($warm.Count / 2)], $warm[-1]
     Get-Content $trace | Select-Object -First 1
 }
