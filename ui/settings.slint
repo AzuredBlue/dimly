@@ -312,7 +312,7 @@ component ScheduleCard inherits Card {
     callback removed();
 
     HorizontalLayout {
-        padding: 8px;
+        padding: 6px;
         padding-left: 16px;
         spacing: 16px;
         VerticalLayout {
@@ -327,9 +327,9 @@ component ScheduleCard inherits Card {
         VerticalLayout {
             alignment: center;
             horizontal-stretch: 1;
-            spacing: 4px;
+            spacing: 2px;
             for s[i] in root.point.sliders: HorizontalLayout {
-                height: 28px;
+                height: 22px;
                 spacing: 12px;
                 if s.name != "": Text {
                     text: s.name;
@@ -421,7 +421,7 @@ component Page inherits ScrollView {
         padding-left: 28px;
         padding-right: 28px;
         padding-top: 20px;
-        padding-bottom: 20px;
+        padding-bottom: 16px;
         spacing: 4px;
         alignment: start;
         Text {
@@ -603,7 +603,7 @@ export component SettingsWindow inherits Window {
                 }
             }
             HorizontalLayout {
-                padding-top: 16px;
+                padding-top: 8px;
                 padding-bottom: 4px;
                 Heading {
                     text: "Times";
