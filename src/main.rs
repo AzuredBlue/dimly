@@ -498,7 +498,7 @@ fn reenumerate(hwnd: HWND) {
 
 fn rebuild(displays: Vec<display::Display>, complete: bool, hwnd: HWND) {
     COMPLETE.set(Some(complete));
-    with_app(|a| {
+    let size_changed = with_app(|a| {
         let old_groups = std::mem::take(&mut a.groups);
         let old = std::mem::take(&mut a.entries);
         a.entries = entries(displays, hwnd, &old);
@@ -507,8 +507,10 @@ fn rebuild(displays: Vec<display::Display>, complete: bool, hwnd: HWND) {
                 a.set(i, v);
             }
         }
+        let mut size_changed = false;
         if let Some(rows) = &a.rows {
             a.groups = a.groups();
+            size_changed = a.groups.len().max(1) != old_groups.len().max(1);
             let same_rows = a.groups.len() == old_groups.len()
                 && a.groups.iter().zip(&old_groups).all(|(new, previous)| {
                     new.iter()
@@ -532,7 +534,12 @@ fn rebuild(displays: Vec<display::Display>, complete: bool, hwnd: HWND) {
                 .map(|e| (e.key, e.id.as_str(), e.value, e.failed))
                 .collect::<Vec<_>>()
         ));
+        size_changed
     });
+    if size_changed {
+        let anchor = TRAY.with_borrow(|t| t.as_ref().and_then(Tray::icon_rect));
+        flyout::reposition(anchor);
+    }
     if !complete {
         retry(hwnd);
     }
