@@ -4,8 +4,7 @@ use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_COPYDATA};
 
-/// What the process does: run the app, make a change, or do nothing because the arguments are
-/// not a valid command.
+/// A tray launch, read-only query, brightness change or invalid invocation.
 #[derive(Clone, Copy)]
 pub enum Launch {
     App,
@@ -245,5 +244,38 @@ impl App {
             self.pending = Some(pending);
         }
         self.update_rows();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn query_arguments() {
+        let launch = |s: &str| parse(&s.split_whitespace().map(String::from).collect::<Vec<_>>());
+        assert!(matches!(
+            launch("--list"),
+            Launch::Query {
+                list: true,
+                display: None
+            }
+        ));
+        assert!(matches!(
+            launch("--display 2 --get"),
+            Launch::Query {
+                list: false,
+                display: Some(2)
+            }
+        ));
+        for invalid in [
+            "--get --list",
+            "--get --display 0",
+            "--set 20 --get",
+            "--get --set 5",
+            "--set -2147483648",
+        ] {
+            assert!(matches!(launch(invalid), Launch::Invalid));
+        }
     }
 }

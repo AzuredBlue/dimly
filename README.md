@@ -13,7 +13,41 @@ laptop panels over WMI.
 - If a scan misses a monitor or a brightness change fails, Dimly retries after 2, 5, 15, 30 and
   60 seconds. Opening the flyout can trigger another scan after retries stop.
 
+## Idle dimming
+
+Enable **Dim when idle** in Settings → General. The initial limit is 20% after five minutes.
+You can change both values. Displays already below the limit stay where they are. Mouse or
+keyboard activity restores the current scheduled or manual level.
+
+At the idle deadline Dimly checks Windows audio outputs and media sessions. If a stream is
+active or a player reports playback, Dimly waits another idle interval. Silent active audio
+streams can also keep the display awake. Muted video depends on the player reporting playback.
+
+## Sunrise and sunset
+
+In Settings → Schedule, search for a nearby city and select it. Add a time and choose
+**Sunrise** or **Sunset** at the top of the time list. You can mix these with fixed times.
+Fixed times take priority if two events coincide. Clearing the city pauses solar events.
+
+Search and calculations run offline. Dimly saves only the selected city ID in its local
+settings. It never requests your device location. The times use the Windows time zone.
+Days without a sunrise or sunset skip that event.
+
+The city list is a filtered, rounded extract of [GeoNames cities15000](https://download.geonames.org/export/dump/),
+licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Estimates use
+[NOAA's solar equations](https://gml.noaa.gov/grad/solcalc/solareqns.PDF).
+
 ## Command line
+
+`--list` prints each visible row's number, name and current brightness, separated by tabs.
+`--get` prints just the brightness, one value per row. Both read the monitors directly
+without launching the tray app. A failed read prints `unavailable`. Exit code 1 means invalid
+arguments, and 2 means no matching row or an unsuccessful query.
+
+```powershell
+.\dimly.exe --list | Out-Host
+$brightness = (.\dimly.exe --get --display 1 | Out-String).Trim()
+```
 
 `dimly --set <value>` sets the brightness; a signed value (`+10`, `-10`) changes it instead.
 `--display <n>` limits the change to one flyout row, counted from 1; without it every shown row

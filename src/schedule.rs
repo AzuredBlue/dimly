@@ -1,6 +1,6 @@
 //! Time-of-day brightness schedule: each point is reached at its time by a fade that ends there.
 //! One one-shot timer runs at a time: for the next step of a fade, or for the next window.
-use crate::config::{Point, TRANSITIONS};
+use crate::config::{Point, SUNRISE, SUNSET, TRANSITIONS};
 use crate::ui::{ScheduleSlider, ScheduleTime, SettingsWindow};
 use crate::{App, shift, with_app};
 use slint::{ModelRc, SharedString, Timer, TimerMode, VecModel};
@@ -10,8 +10,8 @@ use windows::Win32::Foundation::FILETIME;
 use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::System::Time::SystemTimeToFileTime;
 
-const MINUTE: i64 = 60_000;
-const DAY: i64 = 24 * 60 * MINUTE;
+pub const MINUTE: i64 = 60_000;
+pub const DAY: i64 = 24 * 60 * MINUTE;
 /// How long it takes to get back to the schedule after startup, sleep or a change to it.
 const CATCH_UP: i64 = 2 * MINUTE;
 /// The shortest time between two writes of a fade.
@@ -42,10 +42,10 @@ struct Member {
     written: Option<u32>,
 }
 
-/// One point on one day. `number` counts the points of all days in order.
+/// A schedule point resolved to a local date and time.
 #[derive(Clone, Copy)]
 struct Occurrence {
-    number: i64,
+    index: usize,
     time: i64,
     window: i64,
 }
@@ -53,6 +53,7 @@ struct Occurrence {
 impl App {
     /// Sets a flyout row for the user, whom the schedule then leaves alone until its next window.
     pub fn set_manual(&mut self, group: &[usize], value: u32) {
+        self.reset_idle();
         let now = now();
         for &i in group {
             self.entries[i].held_at = Some(now);
@@ -72,53 +73,59 @@ impl App {
             return;
         }
         let now = now();
-        let next = self.after(now);
-        if next.window <= now {
-            // Never less than the catch-up time, so a fade that is nearly due is not squeezed.
+        let (last, next) = self.around(now);
+        if let Some(next) = next
+            && next.window <= now
+        {
             return self.fade_to(next, next.time.max(now + CATCH_UP));
         }
-        let last = self.occurrence(next.number - 1);
-        if next.window > now + CATCH_UP {
+        if let Some(last) = last
+            && next.is_none_or(|n| n.window > now + CATCH_UP)
+        {
             self.fade_to(last, now + CATCH_UP);
         } else {
-            // The next window starts first and fades from here.
-            self.arm(last.time);
+            self.arm(now);
         }
     }
 
-    fn occurrence(&self, number: i64) -> Occurrence {
-        let points = &self.config.schedule;
-        let time = |n: i64| {
-            let count = points.len() as i64;
-            n.div_euclid(count) * DAY + points[n.rem_euclid(count) as usize].time as i64 * MINUTE
-        };
-        let transition = self.config.transition as i64 * MINUTE;
-        Occurrence {
-            number,
-            time: time(number),
-            window: (time(number) - transition).max(time(number - 1)),
+    // Sunrise and sunset can cross fixed times. Resolve each day separately, then
+    // order by the actual local instants. Fixed times win ties.
+    fn around(&self, t: i64) -> (Option<Occurrence>, Option<Occurrence>) {
+        let day = t.div_euclid(DAY);
+        let mut events = Vec::new();
+        for d in day - 3..=day + 3 {
+            for (index, point) in self.config.schedule.iter().enumerate() {
+                let time = match point.time {
+                    SUNRISE | SUNSET => self.config.city.and_then(|c| c.local_time(d, point.time)),
+                    m => Some(d * DAY + i64::from(m) * MINUTE),
+                };
+                if let Some(time) = time {
+                    events.push((time, index));
+                }
+            }
         }
-    }
-
-    /// The first point later than `t`.
-    fn after(&self, t: i64) -> Occurrence {
-        let mut number = t.div_euclid(DAY) * self.config.schedule.len() as i64;
-        while self.occurrence(number).time <= t {
-            number += 1;
+        events.sort_unstable();
+        events.dedup_by_key(|e| e.0);
+        let mut last = None;
+        for (time, index) in events {
+            let start = time - i64::from(self.config.transition) * MINUTE;
+            let window = last.map_or(start, |p: Occurrence| p.time.max(start));
+            let event = Occurrence {
+                time,
+                index,
+                window,
+            };
+            if time > t {
+                return (last, Some(event));
+            }
+            last = Some(event);
         }
-        self.occurrence(number)
+        (last, None)
     }
 
     fn fade_to(&mut self, to: Occurrence, end: i64) {
-        let now = now();
-        let next = self.after(now);
-        let window = if next.window <= now {
-            next.window
-        } else {
-            self.occurrence(next.number - 1).window
-        };
-        let count = self.config.schedule.len() as i64;
-        let point = &self.config.schedule[to.number.rem_euclid(count) as usize];
+        let window = to.window;
+        let point = &self.config.schedule[to.index];
         let mut members = Vec::new();
         let mut linked = None;
         for group in self.groups() {
@@ -214,7 +221,12 @@ impl App {
 
     /// Waits for the window of the first point after `t`.
     fn arm(&mut self, t: i64) {
-        let next = self.after(t);
+        let Some(next) = self.around(t).1 else {
+            // No solar event on the nearby dates. Try again tomorrow.
+            let now = now();
+            self.start_timer(DAY - now.rem_euclid(DAY), || with_app(App::reschedule));
+            return;
+        };
         self.start_timer(next.window - now(), move || with_app(|a| a.on_window(next)));
     }
 
@@ -264,7 +276,7 @@ impl App {
                     })
                     .collect();
                 ScheduleTime {
-                    time: (p.time / 30) as i32,
+                    time: ((p.time / 30 + 2) % 50) as i32,
                     sliders: ModelRc::new(VecModel::from(sliders)),
                 }
             })
@@ -291,11 +303,23 @@ impl App {
     }
 
     fn add_time(&mut self) {
-        if self.config.schedule.len() >= 48 {
+        if self
+            .config
+            .schedule
+            .iter()
+            .filter(|p| p.time < SUNRISE)
+            .count()
+            >= 48
+        {
             return;
         }
         // An hour after the last one, or 8:00, at the current brightness so nothing changes yet.
-        let slot = self.config.schedule.last().map_or(16, |p| p.time / 30 + 2);
+        let slot = self
+            .config
+            .schedule
+            .iter()
+            .rfind(|p| p.time < SUNRISE)
+            .map_or(16, |p| p.time / 30 + 2);
         let mut point = Point {
             time: self.free_time(slot, None),
             values: Vec::new(),
@@ -315,7 +339,14 @@ impl App {
     }
 
     fn set_time(&mut self, i: usize, slot: u32) {
-        let time = self.free_time(slot, Some(i));
+        let time = if slot >= 48 {
+            if slot > 49 || self.config.schedule.iter().any(|p| p.time == slot * 30) {
+                return self.schedule_changed();
+            }
+            slot * 30
+        } else {
+            self.free_time(slot, Some(i))
+        };
         self.config.schedule[i].time = time;
         let sorted = self.config.schedule.is_sorted_by_key(|p| p.time);
         self.config.schedule.sort_by_key(|p| p.time);
@@ -331,13 +362,16 @@ impl App {
 
 /// Fills the schedule section of the settings window and handles its changes.
 pub fn bind(ui: &SettingsWindow) {
-    let times: Vec<SharedString> = (0..48)
+    crate::solar::bind(ui);
+    let mut times: Vec<SharedString> = (0..48)
         .map(|s| {
             let (h, m) = (s / 2, s % 2 * 30);
             let half = if h < 12 { "AM" } else { "PM" };
             format!("{}:{m:02} {half}", (h + 11) % 12 + 1).into()
         })
         .collect();
+    times.insert(0, "Sunset".into());
+    times.insert(0, "Sunrise".into());
     ui.set_times(ModelRc::new(VecModel::from(times)));
     let model = Rc::new(VecModel::default());
     ui.set_schedule(ModelRc::from(model.clone()));
@@ -373,7 +407,7 @@ pub fn bind(ui: &SettingsWindow) {
             a.schedule_changed();
         })
     });
-    ui.on_time_selected(|i, slot| with_app(|a| a.set_time(i as usize, slot as u32)));
+    ui.on_time_selected(|i, slot| with_app(|a| a.set_time(i as usize, (slot as u32 + 48) % 50)));
     ui.on_value_set(|i, slider, value| {
         with_app(|a| {
             let (_, id) = a.slots().swap_remove(slider as usize);
@@ -385,12 +419,16 @@ pub fn bind(ui: &SettingsWindow) {
 }
 
 /// Local wall clock time in milliseconds; midnights are multiples of `DAY`.
-fn now() -> i64 {
+pub fn now() -> i64 {
     #[cfg(feature = "trace")]
     if let Some(t) = crate::trace::clock() {
         return t;
     }
+    wall_time(unsafe { GetLocalTime() })
+}
+
+pub fn wall_time(local: windows::Win32::Foundation::SYSTEMTIME) -> i64 {
     let mut t = FILETIME::default();
-    let _ = unsafe { SystemTimeToFileTime(&GetLocalTime(), &mut t) };
+    let _ = unsafe { SystemTimeToFileTime(&local, &mut t) };
     ((t.dwHighDateTime as i64) << 32 | t.dwLowDateTime as i64) / 10_000
 }

@@ -492,6 +492,14 @@ export component SettingsWindow inherits Window {
     callback step-changed(int);
     callback osd-position-changed(int);
     callback display-changed(int, DisplaySettings);
+    in-out property <bool> idle-on;
+    in-out property <int> idle-minutes;
+    in-out property <int> idle-level;
+    callback idle-changed(bool, int, int);
+    in property <string> city;
+    in property <[string]> matches;
+    callback search-city(string);
+    callback choose-city(string);
     in-out property <bool> schedule-on;
     in-out property <int> transition;
     in property <[string]> times;
@@ -623,6 +631,37 @@ export component SettingsWindow inherits Window {
             }
             Card {
                 Setting {
+                    icon: "\u{EC8A}";
+                    title: "Dim when idle";
+                    description: "Paused during media playback";
+                    Switch {
+                        checked <=> root.idle-on;
+                        toggled => { root.idle-changed(self.checked, root.idle-minutes, root.idle-level); }
+                    }
+                }
+                if root.idle-on: SubSetting {
+                    title: "Dim after";
+                    SpinBox {
+                        width: 90px;
+                        minimum: 1;
+                        maximum: 120;
+                        value <=> root.idle-minutes;
+                        edited(v) => { root.idle-changed(true, v, root.idle-level); }
+                    }
+                    Text { text: "min"; vertical-alignment: center; }
+                    Text { text: "Limit to"; vertical-alignment: center; }
+                    SpinBox {
+                        width: 90px;
+                        minimum: 0;
+                        maximum: 100;
+                        value <=> root.idle-level;
+                        edited(v) => { root.idle-changed(true, root.idle-minutes, v); }
+                    }
+                    Text { text: "%"; vertical-alignment: center; }
+                }
+            }
+            Card {
+                Setting {
                     icon: "\u{E962}";
                     title: "Scroll step";
                     description: "Per scroll notch or hotkey press";
@@ -695,6 +734,30 @@ export component SettingsWindow inherits Window {
                             selected => { root.transition-selected(self.current-index); }
                         }
                     }
+                }
+            }
+            Card {
+                Setting {
+                    icon: "\u{E706}";
+                    title: "Sunrise and sunset";
+                    description: root.city == "" ? "Choose a nearby city. Works offline." : root.city;
+                    city-search := LineEdit {
+                        width: 168px;
+                        placeholder-text: "Search cities";
+                        edited => { root.search-city(self.text); }
+                    }
+                    if root.city != "": IconButton {
+                        icon: "\u{E711}";
+                        accessible-label: "Clear city";
+                        clicked => { root.choose-city(""); city-search.text = ""; }
+                    }
+                }
+                for city-name in root.matches: Button {
+                    text: city-name;
+                    clicked => { root.choose-city(city-name); city-search.text = ""; }
+                }
+                if city-search.text != "" && root.matches.length == 0: SubSetting {
+                    title: "No matches. Try a larger city nearby.";
                 }
             }
             HorizontalLayout {

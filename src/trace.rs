@@ -146,8 +146,11 @@ pub fn clock() -> Option<i64> {
     static START: OnceLock<Option<Instant>> = OnceLock::new();
     let start = (*START.get_or_init(|| {
         let time = parse_time(&std::env::var("DIMLY_CLOCK").ok()?)?;
-        // Any day works; this leaves room for the days before it.
-        CLOCK_BASE.store(100 * 86_400_000 + time, Ordering::Relaxed);
+        // Keep the current season and time zone for solar events.
+        let today = crate::schedule::wall_time(unsafe {
+            windows::Win32::System::SystemInformation::GetLocalTime()
+        }) / 86_400_000;
+        CLOCK_BASE.store(today * 86_400_000 + time, Ordering::Relaxed);
         Some(Instant::now())
     }))?;
     Some(CLOCK_BASE.load(Ordering::Relaxed) + start.elapsed().as_millis() as i64 * clock_scale())

@@ -7,9 +7,11 @@ mod display;
 mod flyout;
 mod hotkeys;
 mod hotplug;
+mod idle;
 mod osd;
 mod schedule;
 mod settings;
+mod solar;
 mod sun;
 #[cfg(feature = "trace")]
 mod trace;
@@ -96,6 +98,7 @@ struct App {
     groups: Vec<Vec<usize>>,
     closed_at: Option<Instant>,
     schedule: schedule::Scheduler,
+    idle: idle::Idle,
     /// A command line change waiting for the first reads.
     pending: Option<cli::Pending>,
 }
@@ -183,7 +186,7 @@ impl App {
     }
 
     fn set(&mut self, i: usize, value: u32) {
-        let monitor = self.prefs(i).monitor_value(value);
+        let monitor = self.output(i, value);
         let e = &mut self.entries[i];
         e.value = Some(value);
         self.unsent.insert(e.id.clone(), value);
@@ -383,9 +386,9 @@ fn on_brightness(hwnd: HWND, key: usize, monitor: isize) {
         trace::event(&format!("brightness key {key} {monitor}"));
         let prefs = a.prefs(i);
         let slider = prefs.slider_value(monitor.max(0) as u32);
-        let sent = a.entries[i].value.map(|v| prefs.monitor_value(v));
+        let sent = a.entries[i].value.map(|v| a.output(i, v));
         let unsent = a.unsent.get(&a.entries[i].id).copied();
-        let requested = unsent.map(|v| prefs.monitor_value(v));
+        let requested = unsent.map(|v| a.output(i, v));
         let e = &mut a.entries[i];
         if monitor < 0 {
             // A display that was answering starts the retries over; one still failing continues them.
@@ -408,6 +411,9 @@ fn on_brightness(hwnd: HWND, key: usize, monitor: isize) {
             if sent != Some(monitor as u32) {
                 e.value = Some(slider);
                 a.linked_value = None;
+                if a.idle.dimmed && a.output(i, slider) < monitor as u32 && !a.prefs(i).hidden {
+                    a.set(i, slider);
+                }
             }
         }
         a.update_rows();
@@ -715,6 +721,12 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
             WM_MOUSEMOVE => ensure_hook(),
             _ => {}
         },
+        WM_INPUT => {
+            if with_app(|a| a.idle.dimmed) {
+                with_app(App::reset_idle);
+            }
+            return unsafe { DefWindowProcW(hwnd, msg, wp, lp) };
+        }
         WM_BRIGHTNESS => on_brightness(hwnd, wp.0, lp.0),
         WM_OPEN => defer(open_flyout),
         WM_WHEEL => scroll(wp.0 as u16 as i16 as i32 / WHEEL_DELTA as i32),
@@ -854,6 +866,7 @@ fn main() {
             groups: Vec::new(),
             closed_at: None,
             schedule: Default::default(),
+            idle: Default::default(),
             pending: None,
         }));
         if let cli::Launch::Command(command) = launch {
@@ -879,6 +892,8 @@ fn main() {
 
         // Slint's loop also dispatches the tray window's messages, and idles without polling.
         ui::init();
+        with_app(App::reset_idle);
+
         with_app(App::reschedule);
         #[cfg(feature = "trace")]
         trace::event(&format!("startup complete={complete}"));
@@ -897,6 +912,17 @@ fn main() {
             defer(open_settings);
         }
         slint::run_event_loop_until_quit().unwrap();
+        with_app(|a| {
+            if a.idle.dimmed {
+                a.reset_idle();
+                let until = Instant::now() + Duration::from_secs(1);
+                while Instant::now() < until
+                    && a.entries.iter().any(|e| e.worker.busy_for().is_some())
+                {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+            }
+        });
         hotkeys::unregister();
         drop(TRAY.take());
         APP.set(None);

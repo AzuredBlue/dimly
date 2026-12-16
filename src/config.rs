@@ -14,6 +14,10 @@ pub struct Config {
     pub invert_scroll: bool,
     pub osd_bottom_right: bool,
     pub displays: Vec<DisplayPrefs>,
+    pub idle_on: bool,
+    pub idle_minutes: u32,
+    pub idle_level: u32,
+    pub city: Option<crate::solar::City>,
     pub schedule_on: bool,
     /// Minutes a fade takes to reach its point's time; one of `TRANSITIONS`.
     pub transition: u32,
@@ -21,6 +25,9 @@ pub struct Config {
     pub schedule: Vec<Point>,
     pub hotkeys: Vec<Hotkey>,
 }
+
+pub const SUNRISE: u32 = 1440;
+pub const SUNSET: u32 = 1470;
 
 pub const TRANSITIONS: [u32; 5] = [0, 5, 15, 30, 60];
 
@@ -47,7 +54,7 @@ impl Action {
 }
 
 pub struct Point {
-    /// Minutes after midnight, in half-hour steps.
+    /// Minutes after midnight in half-hour steps, or SUNRISE / SUNSET.
     pub time: u32,
     /// Brightness by display id; "*" is the linked slider.
     pub values: Vec<(String, u32)>,
@@ -114,6 +121,8 @@ impl Config {
     pub fn load() -> Self {
         let mut config = Self {
             step: 2,
+            idle_minutes: 5,
+            idle_level: 20,
             transition: 30,
             ..Self::default()
         };
@@ -131,6 +140,16 @@ impl Config {
                 (Some("osd_bottom_right"), Some(value), _) => {
                     config.osd_bottom_right = value == "1"
                 }
+                (Some("idle"), Some(on), Some(minutes)) => {
+                    config.idle_on = on == "1";
+                    config.idle_minutes = minutes.parse::<u32>().unwrap_or(5).clamp(1, 120);
+                    config.idle_level = fields
+                        .next()
+                        .and_then(|v| v.parse::<u32>().ok())
+                        .unwrap_or(20)
+                        .min(100);
+                }
+                (Some("city"), Some(id), _) => config.city = crate::solar::find(id),
                 (Some("schedule_on"), Some(value), _) => config.schedule_on = value == "1",
                 (Some("transition"), Some(value), _) => {
                     if let Some(&t) = TRANSITIONS.iter().find(|t| t.to_string() == value) {
@@ -138,14 +157,18 @@ impl Config {
                     }
                 }
                 (Some("schedule"), Some(time), Some(id)) => {
-                    let time = time
-                        .split_once(':')
-                        .and_then(|(h, m)| Some((h.parse::<u32>().ok()?, m.parse::<u32>().ok()?)));
-                    let value = fields.next().and_then(|v| v.parse::<u32>().ok());
-                    if let (Some((h @ ..24, m @ ..60)), Some(value)) = (time, value) {
-                        config
-                            .point_at((h * 60 + m) / 30 * 30)
-                            .set(id, value.min(100));
+                    let slot = match time {
+                        "sunrise" => Some(SUNRISE),
+                        "sunset" => Some(SUNSET),
+                        _ => time.split_once(':').and_then(|(h, m)| {
+                            let (h, m) = (h.parse::<u32>().ok()?, m.parse::<u32>().ok()?);
+                            (h < 24 && m < 60).then(|| (h * 60 + m) / 30 * 30)
+                        }),
+                    };
+                    if let (Some(slot), Some(value)) =
+                        (slot, fields.next().and_then(|v| v.parse::<u32>().ok()))
+                    {
+                        config.point_at(slot).set(id, value.min(100));
                     }
                 }
                 (Some("display"), Some(id), Some(hidden)) => {
@@ -212,10 +235,21 @@ impl Config {
             self.schedule_on as u8,
             self.transition
         );
+        text += &format!(
+            "idle\t{}\t{}\t{}\n",
+            self.idle_on as u8, self.idle_minutes, self.idle_level
+        );
+        if let Some(city) = self.city {
+            text += &format!("city\t{}\n", city.id);
+        }
         for p in &self.schedule {
+            let time = match p.time {
+                SUNRISE => "sunrise".to_owned(),
+                SUNSET => "sunset".to_owned(),
+                t => format!("{:02}:{:02}", t / 60, t % 60),
+            };
             for (id, value) in &p.values {
-                let (h, m) = (p.time / 60, p.time % 60);
-                text += &format!("schedule\t{h:02}:{m:02}\t{id}\t{value}\n");
+                text += &format!("schedule\t{time}\t{id}\t{value}\n");
             }
         }
         for d in &self.displays {
