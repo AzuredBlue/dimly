@@ -77,16 +77,20 @@ pub fn enumerate() -> Vec<Display> {
         )
     };
 
-    let names = friendly_names();
+    let paths = active_paths();
     let mut displays = Vec::new();
     for hmonitor in hmonitors {
+        let path = gdi_device_name(hmonitor)
+            .and_then(|device| paths.iter().find(|p| p.gdi_device == device));
+        // Internal panels are controlled through WMI.
+        if path.is_some_and(|p| p.internal) {
+            continue;
+        }
         let physical = physical_monitors(hmonitor);
         // In clone mode the EDID names can't be matched to physical monitors.
-        let friendly = (physical.len() == 1)
-            .then(|| gdi_device_name(hmonitor))
-            .flatten()
-            .and_then(|device| names.iter().find(|(gdi, _)| *gdi == device))
-            .map(|(_, name)| name);
+        let friendly = path
+            .filter(|p| physical.len() == 1 && !p.name.is_empty())
+            .map(|p| &p.name);
         for monitor in physical {
             let description = monitor.szPhysicalMonitorDescription;
             displays.push(Display {
@@ -126,8 +130,13 @@ fn gdi_device_name(hmonitor: HMONITOR) -> Option<String> {
         .then(|| utf16(&info.szDevice))
 }
 
-/// (GDI device name, EDID monitor name) for every active display path.
-fn friendly_names() -> Vec<(String, String)> {
+struct Path {
+    gdi_device: String,
+    name: String,
+    internal: bool,
+}
+
+fn active_paths() -> Vec<Path> {
     let (mut path_count, mut mode_count) = (0, 0);
     let sizes = unsafe {
         GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut path_count, &mut mode_count)
@@ -175,8 +184,17 @@ fn friendly_names() -> Vec<(String, String)> {
                 DisplayConfigGetDeviceInfo((&raw mut source).cast()) != 0
                     || DisplayConfigGetDeviceInfo((&raw mut target).cast()) != 0
             };
-            let name = utf16(&target.monitorFriendlyDeviceName);
-            (!failed && !name.is_empty()).then(|| (utf16(&source.viewGdiDeviceName), name))
+            let internal = matches!(
+                path.targetInfo.outputTechnology,
+                DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL
+                    | DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED
+                    | DISPLAYCONFIG_OUTPUT_TECHNOLOGY_UDI_EMBEDDED
+            );
+            (!failed).then(|| Path {
+                gdi_device: utf16(&source.viewGdiDeviceName),
+                name: utf16(&target.monitorFriendlyDeviceName),
+                internal,
+            })
         })
         .collect()
 }
