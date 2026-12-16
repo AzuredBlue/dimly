@@ -70,7 +70,8 @@ export component Flyout inherits Window {
                             horizontal-stretch: 1;
                             scroll-event(event) => {
                                 if (event.delta-y != 0) {
-                                    root.set-brightness(i, round(clamp(s.value + (event.delta-y > 0 ? 2 : -2), 0, 100)));
+                                    s.value = clamp(round(s.value) + (event.delta-y > 0 ? 2 : -2), 0, 100);
+                                    root.set-brightness(i, s.value);
                                 }
                                 accept
                             }

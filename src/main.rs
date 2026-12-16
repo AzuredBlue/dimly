@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 use tray::{Tray, WM_TRAY};
 use ui::{DisplaySettings, Row};
 use windows::Win32::Foundation::{
-    ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, LRESULT, POINT, WPARAM,
+    ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM,
 };
 use windows::Win32::Graphics::Gdi::PtInRect;
 use windows::Win32::System::LibraryLoader::{
@@ -158,7 +158,8 @@ thread_local! {
     static SKIP_CLICK: Cell<bool> = const { Cell::new(false) };
     static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
     static NEXT_KEY: Cell<usize> = const { Cell::new(0) };
-    static HOOK: Cell<Option<HHOOK>> = const { Cell::new(None) };
+    /// The wheel hook, and the tray icon rect it was installed for.
+    static HOOK: Cell<Option<(HHOOK, RECT)>> = const { Cell::new(None) };
     #[cfg(feature = "trace")]
     static CYCLES_LEFT: Cell<u32> = const { Cell::new(0) };
 }
@@ -362,15 +363,19 @@ fn ensure_hook() {
     if HOOK.get().is_some() {
         return;
     }
+    // Read once: a slow call inside a low-level hook gets the hook removed by Windows.
+    let Some(rect) = TRAY.with_borrow(|t| t.as_ref().and_then(Tray::icon_rect)) else {
+        return;
+    };
     if let Ok(hook) = unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook), None, 0) } {
-        HOOK.set(Some(hook));
+        HOOK.set(Some((hook, rect)));
         #[cfg(feature = "trace")]
         trace::log("hook install");
     }
 }
 
 fn remove_hook() {
-    if let Some(hook) = HOOK.take() {
+    if let Some((hook, _)) = HOOK.take() {
         unsafe {
             let _ = UnhookWindowsHookEx(hook);
         }
@@ -383,13 +388,13 @@ fn remove_hook() {
 unsafe extern "system" fn mouse_hook(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     if code == HC_ACTION as i32 {
         let info = unsafe { &*(lp.0 as *const MSLLHOOKSTRUCT) };
-        let tray = TRAY.with_borrow(|t| t.as_ref().map(|t| (t.hwnd(), t.icon_rect())));
-        let over = tray
-            .is_some_and(|(_, r)| r.is_some_and(|r| unsafe { PtInRect(&r, info.pt) }.as_bool()));
+        let over = HOOK
+            .get()
+            .is_some_and(|(_, r)| unsafe { PtInRect(&r, info.pt) }.as_bool());
         if !over {
             remove_hook();
         } else if wp.0 as u32 == WM_MOUSEWHEEL {
-            if let Some((hwnd, _)) = tray {
+            if let Some(hwnd) = TRAY.with_borrow(|t| t.as_ref().map(Tray::hwnd)) {
                 let delta = (info.mouseData >> 16) as u16;
                 unsafe {
                     let _ = PostMessageW(Some(hwnd), WM_WHEEL, WPARAM(delta as usize), LPARAM(0));
