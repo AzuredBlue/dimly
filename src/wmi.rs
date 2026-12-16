@@ -92,10 +92,12 @@ fn panels() -> Result<Vec<(String, Panel)>> {
 
     let mut panels = Vec::new();
     for instance in &brightness {
-        if !property(instance, w!("Active"), boolean)? {
+        if !property(instance, w!("Active"), boolean).unwrap_or(false) {
             continue;
         }
-        let key = property(instance, w!("InstanceName"), string)?;
+        let Ok(key) = property(instance, w!("InstanceName"), string) else {
+            continue;
+        };
         let matches = |other: &&IWbemClassObject| {
             property(other, w!("InstanceName"), string).is_ok_and(|name| name == key)
         };
@@ -108,11 +110,18 @@ fn panels() -> Result<Vec<(String, Panel)>> {
             .and_then(|id| property(id, w!("UserFriendlyName"), char_codes).ok())
             .filter(|name| !name.is_empty())
             .unwrap_or_else(|| "Built-in display".into());
-        let panel = Panel {
-            brightness_path: property(instance, w!("__PATH"), string)?,
-            methods_path: property(method, w!("__PATH"), string)?,
-        };
-        panels.push((name, panel));
+        if let (Ok(brightness_path), Ok(methods_path)) = (
+            property(instance, w!("__PATH"), string),
+            property(method, w!("__PATH"), string),
+        ) {
+            panels.push((
+                name,
+                Panel {
+                    brightness_path,
+                    methods_path,
+                },
+            ));
+        }
     }
     Ok(panels)
 }
@@ -269,7 +278,11 @@ unsafe fn elements<T: Copy>(array: *const SAFEARRAY) -> Result<Vec<T>> {
         let mut data = std::ptr::null_mut();
         SafeArrayAccessData(array, &mut data)?;
         let length = (*array).rgsabound[0].cElements as usize;
-        let elements = std::slice::from_raw_parts(data.cast::<T>(), length).to_vec();
+        let elements = if length == 0 || data.is_null() {
+            Vec::new()
+        } else {
+            std::slice::from_raw_parts(data.cast::<T>(), length).to_vec()
+        };
         SafeArrayUnaccessData(array)?;
         Ok(elements)
     }
