@@ -1,4 +1,4 @@
-import { Switch, LineEdit, SpinBox, ScrollView, Palette } from "std-widgets.slint";
+import { Switch, LineEdit, Slider, ScrollView, Palette } from "std-widgets.slint";
 
 export struct DisplaySettings {
     detected: string,
@@ -80,20 +80,131 @@ component SubSetting inherits HorizontalLayout {
     @children
 }
 
+component Thumb inherits Rectangle {
+    width: 20px;
+    height: 20px;
+    Rectangle {
+        width: 20px;
+        height: 20px;
+        border-radius: 10px;
+        background: Theme.dark ? #454545 : #ffffff;
+        border-width: 1px;
+        border-color: Theme.dark ? @linear-gradient(180deg, #FFFFFF17 0%, #FFFFFF12 100%) : @linear-gradient(180deg, #0000000F 0%, #00000029 100%);
+    }
+    Rectangle {
+        x: 4px;
+        y: 4px;
+        width: 12px;
+        height: 12px;
+        border-radius: 6px;
+        background: Palette.accent-background;
+    }
+}
+
+component RangeSlider inherits Rectangle {
+    in-out property <int> min: 0;
+    in-out property <int> max: 100;
+    callback changed();
+
+    property <length> thumb-size: 20px;
+    property <length> travel: root.width - root.thumb-size;
+    property <length> min-x: root.travel * root.min / 100;
+    property <length> max-x: root.travel * root.max / 100;
+
+    function set-min(v: int) {
+        let n = clamp(v, 0, root.max - 1);
+        if n != root.min {
+            root.min = n;
+            root.changed();
+        }
+    }
+
+    function set-max(v: int) {
+        let n = clamp(v, root.min + 1, 100);
+        if n != root.max {
+            root.max = n;
+            root.changed();
+        }
+    }
+
+    rail := Rectangle {
+        x: root.thumb-size / 2;
+        y: (root.height - self.height) / 2;
+        width: root.travel;
+        height: 4px;
+        border-radius: 2px;
+        background: Palette.border;
+    }
+    Rectangle {
+        x: rail.x + root.min-x;
+        y: rail.y;
+        width: root.max-x - root.min-x;
+        height: rail.height;
+        border-radius: rail.border-radius;
+        background: Palette.accent-background;
+    }
+    Thumb { x: root.min-x; y: (root.height - self.height) / 2; }
+    Thumb { x: root.max-x; y: (root.height - self.height) / 2; }
+
+    TouchArea {
+        property <int> active: 0;
+        property <int> start: 0;
+
+        pointer-event(event) => {
+            if event.button != PointerEventButton.left {
+                return;
+            }
+            if event.kind == PointerEventKind.up {
+                self.active = 0;
+                return;
+            }
+            if event.kind == PointerEventKind.down {
+                let v = round((self.mouse-x - root.thumb-size / 2) * 100 / root.travel);
+                let on-min = self.mouse-x >= root.min-x && self.mouse-x <= root.min-x + root.thumb-size;
+                let on-max = self.mouse-x >= root.max-x && self.mouse-x <= root.max-x + root.thumb-size;
+                if on-min && on-max {
+                    self.active = abs(v - root.min) <= abs(v - root.max) ? 1 : 2;
+                } else if on-min {
+                    self.active = 1;
+                } else if on-max {
+                    self.active = 2;
+                } else if abs(v - root.min) <= abs(v - root.max) {
+                    self.active = 1;
+                    root.set-min(v);
+                } else {
+                    self.active = 2;
+                    root.set-max(v);
+                }
+                self.start = self.active == 1 ? root.min : root.max;
+            }
+        }
+
+        moved => {
+            if self.active == 0 {
+                return;
+            }
+            let v = round(self.start + (self.mouse-x - self.pressed-x) * 100 / root.travel);
+            if self.active == 1 {
+                root.set-min(v);
+            } else {
+                root.set-max(v);
+            }
+        }
+    }
+}
+
 component DisplayCard inherits Card {
     in property <DisplaySettings> display;
-    in property <bool> linked;
     callback changed(DisplaySettings);
-    property <int> offset: display.offset;
 
     function update() {
         root.changed({
             detected: display.detected,
             name: name.text,
             shown: shown.checked,
-            offset: root.offset,
-            min: min.value,
-            max: max.value,
+            offset: display.offset,
+            min: range.min,
+            max: range.max,
         });
     }
 
@@ -120,35 +231,51 @@ component DisplayCard inherits Card {
     SubSetting {
         title: "Brightness range";
         description: "Slider 0–100 maps to this range";
-        min := SpinBox {
-            minimum: 0;
-            maximum: max.value - 1;
-            value: display.min;
-            width: 96px;
-            edited => { update(); }
+        range := RangeSlider {
+            width: 180px;
+            height: 28px;
+            min: display.min;
+            max: display.max;
+            changed => { update(); }
         }
-        Text { text: "to"; vertical-alignment: center; }
-        max := SpinBox {
-            minimum: min.value + 1;
-            maximum: 100;
-            value: display.max;
-            width: 96px;
-            edited => { update(); }
+        Text {
+            text: "\{range.min}–\{range.max}%";
+            width: 56px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
         }
     }
-    if root.linked: Divider { }
-    if root.linked: SubSetting {
-        title: "Offset when linked";
-        description: "Added to the linked slider for this display";
-        SpinBox {
-            minimum: -100;
-            maximum: 100;
-            value: root.offset;
-            width: 96px;
-            edited(v) => {
-                root.offset = v;
-                update();
+}
+
+component LinkedOffsetRow inherits VerticalLayout {
+    in property <DisplaySettings> display;
+    in property <int> index;
+    callback changed(int, DisplaySettings);
+
+    if display.shown: SubSetting {
+        title: display.name == "" ? display.detected : display.name;
+        Slider {
+            width: 220px;
+            minimum: -50;
+            maximum: 50;
+            step: 1;
+            value: display.offset;
+            changed(v) => {
+                root.changed(root.index, {
+                    detected: display.detected,
+                    name: display.name,
+                    shown: display.shown,
+                    offset: round(v),
+                    min: display.min,
+                    max: display.max,
+                });
             }
+        }
+        Text {
+            text: display.offset > 0 ? "+\{display.offset}" : (display.offset < 0 ? "−\{0 - display.offset}" : "0");
+            width: 32px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
         }
     }
 }
@@ -161,7 +288,7 @@ component Heading inherits Text {
 export component SettingsWindow inherits Window {
     in-out property <bool> autostart;
     in-out property <bool> linked;
-    in property <[DisplaySettings]> displays;
+    in-out property <[DisplaySettings]> displays;
     callback autostart-toggled(bool);
     callback linked-toggled(bool);
     callback display-changed(int, DisplaySettings);
@@ -169,6 +296,11 @@ export component SettingsWindow inherits Window {
     width: 560px;
     height: min(content.preferred-height, 760px);
     background: Theme.dark ? #202020 : #f3f3f3;
+
+    function change(i: int, s: DisplaySettings) {
+        root.displays[i] = s;
+        root.display-changed(i, s);
+    }
 
     ScrollView {
         content := VerticalLayout {
@@ -198,14 +330,21 @@ export component SettingsWindow inherits Window {
                         toggled => { root.linked-toggled(self.checked); }
                     }
                 }
+                if root.linked: VerticalLayout {
+                    Divider { }
+                    for d[i] in root.displays: LinkedOffsetRow {
+                        display: d;
+                        index: i;
+                        changed(i, s) => { root.change(i, s); }
+                    }
+                }
             }
             Rectangle { height: 20px; }
             Heading { text: "Displays"; }
             Rectangle { height: 4px; }
-            for d[i] in displays: DisplayCard {
+            for d[i] in root.displays: DisplayCard {
                 display: d;
-                linked: root.linked;
-                changed(s) => { root.display-changed(i, s); }
+                changed(s) => { root.change(i, s); }
             }
             if displays.length == 0: Card {
                 Setting {
