@@ -23,6 +23,7 @@ use ui::{DisplaySettings, Row};
 use windows::Win32::Foundation::{
     ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, LRESULT, POINT, WPARAM,
 };
+use windows::Win32::Graphics::Gdi::PtInRect;
 use windows::Win32::System::LibraryLoader::{
     GetModuleHandleW, GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
 };
@@ -38,6 +39,11 @@ use worker::{WM_BRIGHTNESS, Worker};
 const REOPEN_GUARD: Duration = Duration::from_millis(300);
 /// Posted by a second instance, which then exits, to open the flyout of the running one.
 const WM_OPEN: u32 = WM_APP + 3;
+/// Posted by the mouse hook with the wheel delta in wparam.
+const WM_WHEEL: u32 = WM_APP + 4;
+/// Trace-only: feeds the mouse hook a cursor outside the tray icon, which no hidden desktop does.
+#[cfg(feature = "trace")]
+const WM_HOOK_TEST: u32 = WM_APP + 5;
 const ID_SETTINGS: usize = 1;
 const ID_EXIT: usize = 2;
 
@@ -152,6 +158,7 @@ thread_local! {
     static SKIP_CLICK: Cell<bool> = const { Cell::new(false) };
     static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
     static NEXT_KEY: Cell<usize> = const { Cell::new(0) };
+    static HOOK: Cell<Option<HHOOK>> = const { Cell::new(None) };
     #[cfg(feature = "trace")]
     static CYCLES_LEFT: Cell<u32> = const { Cell::new(0) };
 }
@@ -262,6 +269,24 @@ fn on_brightness(key: usize, monitor: isize) {
     });
 }
 
+/// Steps every shown row by `notches` wheel notches of two, clamped to 0-100.
+fn scroll(notches: i32) {
+    with_app(|a| {
+        let groups = a.groups();
+        for group in &groups {
+            let row = a.row(group);
+            if row.ready {
+                a.set_group(group, (row.value + notches * 2).clamp(0, 100) as u32);
+            }
+        }
+        if let Some(model) = &a.rows {
+            for (r, group) in a.groups.iter().enumerate() {
+                model.set_row_data(r, a.row(group));
+            }
+        }
+    });
+}
+
 fn enumerate() -> Vec<display::Display> {
     #[cfg(feature = "trace")]
     if let Some(fake) = trace::fake_displays() {
@@ -331,6 +356,51 @@ fn show_menu(hwnd: HWND) {
     }
 }
 
+/// Installs the wheel hook while the cursor is over the tray icon: the shell does not forward
+/// wheel events to tray icons.
+fn ensure_hook() {
+    if HOOK.get().is_some() {
+        return;
+    }
+    if let Ok(hook) = unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook), None, 0) } {
+        HOOK.set(Some(hook));
+        #[cfg(feature = "trace")]
+        trace::log("hook install");
+    }
+}
+
+fn remove_hook() {
+    if let Some(hook) = HOOK.take() {
+        unsafe {
+            let _ = UnhookWindowsHookEx(hook);
+        }
+        #[cfg(feature = "trace")]
+        trace::log("hook uninstall");
+    }
+}
+
+/// Swallows wheel events over the tray icon and uninstalls itself once the cursor leaves it.
+unsafe extern "system" fn mouse_hook(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if code == HC_ACTION as i32 {
+        let info = unsafe { &*(lp.0 as *const MSLLHOOKSTRUCT) };
+        let tray = TRAY.with_borrow(|t| t.as_ref().map(|t| (t.hwnd(), t.icon_rect())));
+        let over = tray
+            .is_some_and(|(_, r)| r.is_some_and(|r| unsafe { PtInRect(&r, info.pt) }.as_bool()));
+        if !over {
+            remove_hook();
+        } else if wp.0 as u32 == WM_MOUSEWHEEL {
+            if let Some((hwnd, _)) = tray {
+                let delta = (info.mouseData >> 16) as u16;
+                unsafe {
+                    let _ = PostMessageW(Some(hwnd), WM_WHEEL, WPARAM(delta as usize), LPARAM(0));
+                }
+            }
+            return LRESULT(1);
+        }
+    }
+    unsafe { CallNextHookEx(None, code, wp, lp) }
+}
+
 extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
         WM_TRAY => match lp.0 as u32 {
@@ -346,10 +416,24 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                 defer(open_flyout);
             }
             WM_RBUTTONUP => show_menu(hwnd),
+            WM_MOUSEMOVE => ensure_hook(),
             _ => {}
         },
         WM_BRIGHTNESS => on_brightness(wp.0, lp.0),
         WM_OPEN => defer(open_flyout),
+        WM_WHEEL => scroll(wp.0 as u16 as i16 as i32 / WHEEL_DELTA as i32),
+        #[cfg(feature = "trace")]
+        WM_HOOK_TEST => {
+            let info = MSLLHOOKSTRUCT {
+                pt: POINT { x: -1, y: -1 },
+                mouseData: 0,
+                flags: 0,
+                time: 0,
+                dwExtraInfo: 0,
+            };
+            let lp = LPARAM((&raw const info) as isize);
+            unsafe { mouse_hook(HC_ACTION as i32, WPARAM(WM_MOUSEMOVE as usize), lp) };
+        }
         WM_SETTINGCHANGE if tray::is_theme_change(lp) => {
             theme_menu(hwnd);
             TRAY.with_borrow(|t| t.iter().for_each(Tray::refresh));
@@ -465,6 +549,11 @@ fn main() {
 
         // Slint's loop also dispatches the tray window's messages, and idles without polling.
         ui::init();
+        #[cfg(feature = "trace")]
+        if let Some(notches) = trace::scroll() {
+            // Runs once the first reads have reported, so every shown row is ready.
+            slint::Timer::single_shot(Duration::from_millis(500), move || scroll(notches));
+        }
         #[cfg(feature = "trace")]
         if std::env::var_os("DIMLY_SETTINGS_SNAPSHOT").is_some() {
             defer(open_settings);

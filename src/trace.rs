@@ -4,6 +4,7 @@
 //! DIMLY_SETTINGS_SNAPSHOT=<file.bmp> opens the settings window at startup and saves its first frame.
 //! DIMLY_SET=<value> sets the first flyout row at startup.
 //! DIMLY_ICON_SNAPSHOT=<file.bmp> saves the drawn tray icon, with its alpha channel.
+//! DIMLY_SCROLL=<notches> steps every row by that many wheel notches once the first values are read.
 use crate::display::{Brightness, Display};
 use crate::flyout;
 use crate::ui::Flyout;
@@ -80,6 +81,10 @@ pub fn log(line: &str) {
     {
         let _ = f.write_all(format!("{line}\n").as_bytes());
     }
+}
+
+pub fn scroll() -> Option<i32> {
+    std::env::var("DIMLY_SCROLL").ok()?.parse().ok()
 }
 
 pub fn cycles() -> u32 {

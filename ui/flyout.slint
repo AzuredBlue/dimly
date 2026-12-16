@@ -65,13 +65,24 @@ export component Flyout inherits Window {
                     HorizontalLayout {
                         spacing: 12px;
                         Icon { text: "\u{E706}"; width: 20px; }
-                        s := Slider {
-                            minimum: 0;
-                            maximum: 100;
-                            value: row.value;
+                        TouchArea {
                             enabled: row.ready;
                             horizontal-stretch: 1;
-                            changed(v) => { root.set-brightness(i, round(v)); }
+                            scroll-event(event) => {
+                                if (event.delta-y != 0) {
+                                    root.set-brightness(i, round(clamp(s.value + (event.delta-y > 0 ? 2 : -2), 0, 100)));
+                                }
+                                accept
+                            }
+                            s := Slider {
+                                width: 100%;
+                                height: 100%;
+                                minimum: 0;
+                                maximum: 100;
+                                value: row.value;
+                                enabled: row.ready;
+                                changed(v) => { root.set-brightness(i, round(v)); }
+                            }
                         }
                         Text {
                             text: row.ready ? round(s.value) : "–";
