@@ -1,9 +1,12 @@
-import { Switch, LineEdit, Palette } from "std-widgets.slint";
+import { Switch, LineEdit, SpinBox, ScrollView, Palette } from "std-widgets.slint";
 
 export struct DisplaySettings {
     detected: string,
     name: string,
     shown: bool,
+    offset: int,
+    min: int,
+    max: int,
 }
 
 global Theme {
@@ -56,6 +59,100 @@ component Setting inherits HorizontalLayout {
     @children
 }
 
+/// A row inside a card, indented to line up with the card's title.
+component SubSetting inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> description;
+    padding: 16px;
+    padding-left: 52px;
+    spacing: 12px;
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        Text { text: root.title; overflow: elide; }
+        if root.description != "": Text {
+            text: root.description;
+            font-size: 12px;
+            color: Theme.secondary;
+            overflow: elide;
+        }
+    }
+    @children
+}
+
+component DisplayCard inherits Card {
+    in property <DisplaySettings> display;
+    in property <bool> linked;
+    callback changed(DisplaySettings);
+    property <int> offset: display.offset;
+
+    function update() {
+        root.changed({
+            detected: display.detected,
+            name: name.text,
+            shown: shown.checked,
+            offset: root.offset,
+            min: min.value,
+            max: max.value,
+        });
+    }
+
+    Setting {
+        icon: "\u{E7F4}";
+        title: display.detected;
+        description: "Show in the brightness flyout";
+        shown := Switch {
+            checked: display.shown;
+            toggled => { update(); }
+        }
+    }
+    Divider { }
+    SubSetting {
+        title: "Name";
+        name := LineEdit {
+            text: display.name;
+            placeholder-text: display.detected;
+            width: 240px;
+            edited => { update(); }
+        }
+    }
+    Divider { }
+    SubSetting {
+        title: "Brightness range";
+        description: "Slider 0–100 maps to this range";
+        min := SpinBox {
+            minimum: 0;
+            maximum: max.value - 1;
+            value: display.min;
+            width: 96px;
+            edited => { update(); }
+        }
+        Text { text: "to"; vertical-alignment: center; }
+        max := SpinBox {
+            minimum: min.value + 1;
+            maximum: 100;
+            value: display.max;
+            width: 96px;
+            edited => { update(); }
+        }
+    }
+    if root.linked: Divider { }
+    if root.linked: SubSetting {
+        title: "Offset when linked";
+        description: "Added to the linked slider for this display";
+        SpinBox {
+            minimum: -100;
+            maximum: 100;
+            value: root.offset;
+            width: 96px;
+            edited(v) => {
+                root.offset = v;
+                update();
+            }
+        }
+    }
+}
+
 component Heading inherits Text {
     font-size: 14px;
     font-weight: 600;
@@ -67,75 +164,54 @@ export component SettingsWindow inherits Window {
     in property <[DisplaySettings]> displays;
     callback autostart-toggled(bool);
     callback linked-toggled(bool);
-    callback display-changed(int, string, bool);
+    callback display-changed(int, DisplaySettings);
     title: "Dimly settings";
     width: 560px;
-    height: content.preferred-height;
+    height: min(content.preferred-height, 760px);
     background: Theme.dark ? #202020 : #f3f3f3;
 
-    content := VerticalLayout {
-        padding: 24px;
-        spacing: 4px;
-        alignment: start;
-        Heading { text: "General"; }
-        Rectangle { height: 4px; }
-        Card {
-            Setting {
-                icon: "\u{E7E8}";
-                title: "Start with Windows";
-                description: "Open Dimly in the notification area when you sign in";
-                Switch {
-                    checked <=> root.autostart;
-                    toggled => { root.autostart-toggled(self.checked); }
+    ScrollView {
+        content := VerticalLayout {
+            padding: 24px;
+            spacing: 4px;
+            alignment: start;
+            Heading { text: "General"; }
+            Rectangle { height: 4px; }
+            Card {
+                Setting {
+                    icon: "\u{E7E8}";
+                    title: "Start with Windows";
+                    description: "Open Dimly in the notification area when you sign in";
+                    Switch {
+                        checked <=> root.autostart;
+                        toggled => { root.autostart-toggled(self.checked); }
+                    }
                 }
             }
-        }
-        Card {
-            Setting {
-                icon: "\u{E71B}";
-                title: "Link displays";
-                description: "Use one slider to set the brightness of every display";
-                Switch {
-                    checked <=> root.linked;
-                    toggled => { root.linked-toggled(self.checked); }
+            Card {
+                Setting {
+                    icon: "\u{E71B}";
+                    title: "Link displays";
+                    description: "Use one slider to set the brightness of every display";
+                    Switch {
+                        checked <=> root.linked;
+                        toggled => { root.linked-toggled(self.checked); }
+                    }
                 }
             }
-        }
-        Rectangle { height: 20px; }
-        Heading { text: "Displays"; }
-        Rectangle { height: 4px; }
-        for d[i] in displays: Card {
-            Setting {
-                icon: "\u{E7F4}";
-                title: d.detected;
-                description: "Show in the brightness flyout";
-                shown := Switch {
-                    checked: d.shown;
-                    toggled => { root.display-changed(i, name.text, self.checked); }
-                }
+            Rectangle { height: 20px; }
+            Heading { text: "Displays"; }
+            Rectangle { height: 4px; }
+            for d[i] in displays: DisplayCard {
+                display: d;
+                linked: root.linked;
+                changed(s) => { root.display-changed(i, s); }
             }
-            Divider { }
-            HorizontalLayout {
-                padding: 16px;
-                padding-left: 52px;
-                spacing: 16px;
-                Text {
-                    text: "Name";
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
+            if displays.length == 0: Card {
+                Setting {
+                    icon: "\u{E7F4}";
+                    title: "No controllable displays were found";
                 }
-                name := LineEdit {
-                    text: d.name;
-                    placeholder-text: d.detected;
-                    width: 240px;
-                    edited(text) => { root.display-changed(i, text, shown.checked); }
-                }
-            }
-        }
-        if displays.length == 0: Card {
-            Setting {
-                icon: "\u{E7F4}";
-                title: "No controllable displays were found";
             }
         }
     }

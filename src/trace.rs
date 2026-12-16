@@ -2,7 +2,9 @@
 //! DIMLY_CYCLES=N opens and closes the flyout N times after startup.
 //! DIMLY_SNAPSHOT=<file.bmp> saves the first flyout frame, rendered off-screen.
 //! DIMLY_SETTINGS_SNAPSHOT=<file.bmp> opens the settings window at startup and saves its first frame.
+//! DIMLY_SET=<value> sets the first flyout row at startup.
 //! DIMLY_ICON_SNAPSHOT=<file.bmp> saves the drawn tray icon, with its alpha channel.
+use crate::display::{Brightness, Display};
 use crate::flyout;
 use crate::ui::Flyout;
 use slint::winit_030::WinitWindowAccessor;
@@ -13,6 +15,62 @@ use std::time::{Duration, Instant};
 const CYCLE_INTERVAL: Duration = Duration::from_millis(1000);
 const CYCLE_OPEN: Duration = Duration::from_millis(300);
 
+/// DIMLY_FAKE_DISPLAYS=N replaces the real displays with N in-memory ones, so tests never touch
+/// the user's monitors. DIMLY_FAKE_LATENCY_MS delays every call; DIMLY_FAKE_HANG=i never returns
+/// from display i. Every set is logged as "fake <i> set <value>".
+pub fn fake_displays() -> Option<Vec<Display>> {
+    let n: usize = std::env::var("DIMLY_FAKE_DISPLAYS").ok()?.parse().ok()?;
+    let var = |name| std::env::var(name).ok().and_then(|v| v.parse().ok());
+    let latency = Duration::from_millis(var("DIMLY_FAKE_LATENCY_MS").unwrap_or(0));
+    let hang = var("DIMLY_FAKE_HANG").map(|i| i as usize);
+    Some(
+        (0..n)
+            .map(|i| Display {
+                id: format!("fake#{i}"),
+                name: format!("Fake display {}", i + 1),
+                backend: Box::new(Fake {
+                    index: i,
+                    value: 50,
+                    latency,
+                    hang: hang == Some(i),
+                }),
+            })
+            .collect(),
+    )
+}
+
+struct Fake {
+    index: usize,
+    value: u32,
+    latency: Duration,
+    hang: bool,
+}
+
+impl Fake {
+    fn wait(&self) {
+        std::thread::sleep(self.latency);
+        if self.hang {
+            loop {
+                std::thread::park();
+            }
+        }
+    }
+}
+
+impl Brightness for Fake {
+    fn get(&mut self) -> windows::core::Result<u32> {
+        self.wait();
+        Ok(self.value)
+    }
+
+    fn set(&mut self, percent: u32) -> windows::core::Result<()> {
+        self.wait();
+        self.value = percent;
+        log(&format!("fake {} set {percent}", self.index));
+        Ok(())
+    }
+}
+
 pub fn log(line: &str) {
     let path = std::env::temp_dir().join("dimly-trace.log");
     if let Ok(mut f) = std::fs::OpenOptions::new()
@@ -20,7 +78,7 @@ pub fn log(line: &str) {
         .append(true)
         .open(path)
     {
-        let _ = writeln!(f, "{line}");
+        let _ = f.write_all(format!("{line}\n").as_bytes());
     }
 }
 

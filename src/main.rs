@@ -12,7 +12,7 @@ mod ui;
 mod wmi;
 mod worker;
 
-use config::Config;
+use config::{Config, DisplayPrefs};
 use slint::{Model, VecModel};
 use std::cell::{Cell, RefCell};
 use std::mem::transmute;
@@ -20,10 +20,13 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 use tray::{Tray, WM_TRAY};
 use ui::{DisplaySettings, Row};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows::Win32::Foundation::{
+    ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, LRESULT, POINT, WPARAM,
+};
 use windows::Win32::System::LibraryLoader::{
     GetModuleHandleW, GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
 };
+use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
@@ -33,12 +36,18 @@ use worker::{WM_BRIGHTNESS, Worker};
 
 /// A tray click pressed this soon after the flyout closed is the click that closed it.
 const REOPEN_GUARD: Duration = Duration::from_millis(300);
+/// Posted by a second instance, which then exits, to open the flyout of the running one.
+const WM_OPEN: u32 = WM_APP + 3;
 const ID_SETTINGS: usize = 1;
 const ID_EXIT: usize = 2;
 
 struct Entry {
+    /// Tags this entry's worker messages. Never reused, unlike indices, so a message from a
+    /// removed display cannot reach the wrong entry.
+    key: usize,
     id: String,
     detected: String,
+    /// Slider value; `None` until the monitor has been read.
     value: Option<u32>,
     worker: Worker,
 }
@@ -46,6 +55,8 @@ struct Entry {
 struct App {
     entries: Vec<Entry>,
     config: Config,
+    /// The linked slider, which each linked display follows shifted by its offset.
+    linked_value: Option<u32>,
     /// While the flyout is open: its rows, and the entries each row controls.
     rows: Option<Rc<VecModel<Row>>>,
     groups: Vec<Vec<usize>>,
@@ -53,23 +64,21 @@ struct App {
 }
 
 impl App {
+    fn prefs(&self, i: usize) -> &DisplayPrefs {
+        self.config.display(&self.entries[i].id)
+    }
+
     fn name(&self, i: usize) -> &str {
-        let e = &self.entries[i];
-        match self.config.display(&e.id) {
-            Some(p) if !p.name.is_empty() => &p.name,
-            _ => &e.detected,
+        match &self.prefs(i).name {
+            n if n.is_empty() => &self.entries[i].detected,
+            n => n,
         }
     }
 
     /// The entries behind each flyout row: one per shown display, or all of them when linked.
     fn groups(&self) -> Vec<Vec<usize>> {
         let shown: Vec<usize> = (0..self.entries.len())
-            .filter(|&i| {
-                !self
-                    .config
-                    .display(&self.entries[i].id)
-                    .is_some_and(|p| p.hidden)
-            })
+            .filter(|&i| !self.prefs(i).hidden)
             .collect();
         if self.config.linked && shown.len() > 1 {
             return vec![shown];
@@ -78,7 +87,15 @@ impl App {
     }
 
     fn row(&self, group: &[usize]) -> Row {
-        let value = group.iter().find_map(|&i| self.entries[i].value);
+        let value = match group {
+            [i] => self.entries[*i].value,
+            _ => self.linked_value.or_else(|| {
+                group.iter().find_map(|&i| {
+                    let v = self.entries[i].value?;
+                    Some(shift(v, -self.prefs(i).offset))
+                })
+            }),
+        };
         Row {
             name: match group {
                 [i] => self.name(*i),
@@ -89,6 +106,43 @@ impl App {
             ready: value.is_some(),
         }
     }
+
+    fn set(&mut self, i: usize, value: u32) {
+        let monitor = self.prefs(i).monitor_value(value);
+        let e = &mut self.entries[i];
+        e.value = Some(value);
+        e.worker.set(monitor);
+    }
+
+    /// Sets a flyout row: one display, or every linked display shifted by its offset.
+    fn set_group(&mut self, group: &[usize], value: u32) {
+        if let [i] = group {
+            return self.set(*i, value);
+        }
+        self.linked_value = Some(value);
+        for &i in group {
+            self.set(i, shift(value, self.prefs(i).offset));
+        }
+    }
+
+    /// Sends display `i` its current value again, after its range or offset changed.
+    fn reapply(&mut self, i: usize) {
+        let group = self.groups().into_iter().find(|g| g.contains(&i));
+        match (group, self.linked_value) {
+            (Some(g), Some(linked)) if g.len() > 1 => {
+                self.set(i, shift(linked, self.prefs(i).offset))
+            }
+            _ => {
+                if let Some(v) = self.entries[i].value {
+                    self.set(i, v);
+                }
+            }
+        }
+    }
+}
+
+fn shift(value: u32, offset: i32) -> u32 {
+    (value as i32 + offset).clamp(0, 100) as u32
 }
 
 thread_local! {
@@ -97,6 +151,7 @@ thread_local! {
     static TRAY: RefCell<Option<Tray>> = const { RefCell::new(None) };
     static SKIP_CLICK: Cell<bool> = const { Cell::new(false) };
     static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
+    static NEXT_KEY: Cell<usize> = const { Cell::new(0) };
     #[cfg(feature = "trace")]
     static CYCLES_LEFT: Cell<u32> = const { Cell::new(0) };
 }
@@ -125,10 +180,8 @@ fn open_flyout() {
         flyout::Callbacks {
             set: Box::new(|row, v| {
                 with_app(|a| {
-                    for &i in &a.groups[row] {
-                        a.entries[i].worker.set(v);
-                        a.entries[i].value = Some(v);
-                    }
+                    let group = a.groups[row].clone();
+                    a.set_group(&group, v);
                 })
             }),
             settings: Box::new(open_settings),
@@ -146,12 +199,14 @@ fn open_settings() {
     let (displays, linked) = with_app(|a| {
         let displays = (0..a.entries.len())
             .map(|i| {
-                let e = &a.entries[i];
-                let prefs = a.config.display(&e.id);
+                let p = a.prefs(i);
                 DisplaySettings {
-                    detected: e.detected.as_str().into(),
-                    name: prefs.map_or("", |p| &p.name).into(),
-                    shown: !prefs.is_some_and(|p| p.hidden),
+                    detected: a.entries[i].detected.as_str().into(),
+                    name: p.name.as_str().into(),
+                    shown: !p.hidden,
+                    offset: p.offset,
+                    min: p.min as i32,
+                    max: p.max as i32,
                 }
             })
             .collect();
@@ -163,28 +218,41 @@ fn open_settings() {
         |linked| {
             with_app(|a| {
                 a.config.linked = linked;
+                a.linked_value = None;
                 a.config.save();
             })
         },
-        |i, name, shown| {
+        |i, d| {
             with_app(|a| {
                 let id = a.entries[i].id.clone();
-                let prefs = a.config.display_mut(&id);
-                prefs.name = name.replace(['\t', '\r', '\n'], " ").trim().into();
-                prefs.hidden = !shown;
+                let p = a.config.display_mut(&id);
+                let moved = (p.offset, p.min, p.max) != (d.offset, d.min as u32, d.max as u32);
+                p.name = d.name.replace(['\t', '\r', '\n'], " ").trim().into();
+                p.hidden = !d.shown;
+                p.offset = d.offset.clamp(-100, 100);
+                p.min = d.min.clamp(0, 99) as u32;
+                p.max = (d.max as u32).clamp(p.min + 1, 100);
                 a.config.save();
+                if moved {
+                    a.reapply(i);
+                }
             })
         },
     );
 }
 
-fn on_brightness(i: usize, value: isize) {
+fn on_brightness(key: usize, monitor: isize) {
     with_app(|a| {
-        let Some(e) = a.entries.get_mut(i) else {
+        let Some(i) = a.entries.iter().position(|e| e.key == key) else {
             return;
         };
-        if value >= 0 {
-            e.value = Some(value as u32);
+        let prefs = a.prefs(i);
+        // The slider value is kept unless the monitor reports a level it would not produce.
+        if monitor >= 0
+            && a.entries[i].value.map(|v| prefs.monitor_value(v)) != Some(monitor as u32)
+        {
+            a.entries[i].value = Some(prefs.slider_value(monitor as u32));
+            a.linked_value = None;
         }
         if let Some(model) = &a.rows {
             for (r, group) in a.groups.iter().enumerate() {
@@ -192,6 +260,17 @@ fn on_brightness(i: usize, value: isize) {
             }
         }
     });
+}
+
+fn enumerate() -> Vec<display::Display> {
+    #[cfg(feature = "trace")]
+    if let Some(fake) = trace::fake_displays() {
+        return fake;
+    }
+    ddc::enumerate()
+        .into_iter()
+        .chain(wmi::enumerate())
+        .collect()
 }
 
 /// Runs `f` from Slint's event loop, which windows must be created from.
@@ -270,6 +349,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
             _ => {}
         },
         WM_BRIGHTNESS => on_brightness(wp.0, lp.0),
+        WM_OPEN => defer(open_flyout),
         WM_SETTINGCHANGE if tray::is_theme_change(lp) => {
             theme_menu(hwnd);
             TRAY.with_borrow(|t| t.iter().for_each(Tray::refresh));
@@ -299,6 +379,22 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
 
 fn main() {
     unsafe {
+        // Trace builds use their own name so tests can run next to the user's copy.
+        let name = if cfg!(feature = "trace") {
+            w!("Local\\Dimly-trace")
+        } else {
+            w!("Local\\Dimly")
+        };
+        let _instance = CreateMutexW(None, false, name);
+        if GetLastError() == ERROR_ALREADY_EXISTS {
+            if let Ok(running) = FindWindowW(w!("Dimly"), w!("Dimly")) {
+                let mut pid = 0;
+                GetWindowThreadProcessId(running, Some(&mut pid));
+                let _ = AllowSetForegroundWindow(pid);
+                let _ = PostMessageW(Some(running), WM_OPEN, WPARAM(0), LPARAM(0));
+            }
+            return;
+        }
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         TASKBAR_CREATED.set(RegisterWindowMessageW(w!("TaskbarCreated")));
         let instance = GetModuleHandleW(None).unwrap();
@@ -327,25 +423,35 @@ fn main() {
         .unwrap();
         theme_menu(hwnd);
 
-        let entries = ddc::enumerate()
+        let entries = enumerate()
             .into_iter()
-            .chain(wmi::enumerate())
-            .enumerate()
-            .map(|(i, d)| Entry {
-                id: d.id,
-                detected: d.name,
-                value: None,
-                worker: Worker::spawn(i, d.backend, hwnd),
+            .map(|d| {
+                let key = NEXT_KEY.replace(NEXT_KEY.get() + 1);
+                Entry {
+                    key,
+                    id: d.id,
+                    detected: d.name,
+                    value: None,
+                    worker: Worker::spawn(key, d.backend, hwnd),
+                }
             })
             .collect();
         TRAY.set(Some(Tray::new(hwnd)));
         APP.set(Some(App {
             entries,
             config: Config::load(),
+            linked_value: None,
             rows: None,
             groups: Vec::new(),
             closed_at: None,
         }));
+        #[cfg(feature = "trace")]
+        if let Some(v) = std::env::var("DIMLY_SET").ok().and_then(|v| v.parse().ok()) {
+            with_app(|a| {
+                let groups = a.groups();
+                a.set_group(&groups[0], v);
+            });
+        }
         #[cfg(feature = "trace")]
         if trace::cycles() > 0 {
             CYCLES_LEFT.set(trace::cycles());

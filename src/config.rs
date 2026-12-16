@@ -12,12 +12,38 @@ pub struct Config {
     pub displays: Vec<DisplayPrefs>,
 }
 
-#[derive(Default)]
 pub struct DisplayPrefs {
     pub id: String,
     /// Empty means the detected name is used.
     pub name: String,
     pub hidden: bool,
+    /// Added to the linked slider for this display.
+    pub offset: i32,
+    /// The monitor's brightness at slider 0 and 100.
+    pub min: u32,
+    pub max: u32,
+}
+
+static DEFAULT_DISPLAY: DisplayPrefs = DisplayPrefs {
+    id: String::new(),
+    name: String::new(),
+    hidden: false,
+    offset: 0,
+    min: 0,
+    max: 100,
+};
+
+impl DisplayPrefs {
+    /// Monitor brightness for a slider value.
+    pub fn monitor_value(&self, value: u32) -> u32 {
+        self.min + (value.min(100) * self.max.saturating_sub(self.min) + 50) / 100
+    }
+
+    /// Slider value for a monitor brightness.
+    pub fn slider_value(&self, value: u32) -> u32 {
+        let span = self.max.saturating_sub(self.min).max(1);
+        ((value.clamp(self.min, self.max) - self.min) * 100 + span / 2) / span
+    }
 }
 
 impl Config {
@@ -30,11 +56,21 @@ impl Config {
             let mut fields = line.split('\t');
             match (fields.next(), fields.next(), fields.next()) {
                 (Some("linked"), Some(value), _) => config.linked = value == "1",
-                (Some("display"), Some(id), Some(hidden)) => config.displays.push(DisplayPrefs {
-                    id: id.into(),
-                    hidden: hidden == "1",
-                    name: fields.next().unwrap_or_default().into(),
-                }),
+                (Some("display"), Some(id), Some(hidden)) => {
+                    let name = fields.next().unwrap_or_default().into();
+                    let mut num = || fields.next().and_then(|v| v.parse().ok());
+                    let (offset, min, max) = (num(), num(), num());
+                    let d = &DEFAULT_DISPLAY;
+                    let min: u32 = min.map_or(d.min, |v: i32| v.clamp(0, 99) as u32);
+                    config.displays.push(DisplayPrefs {
+                        id: id.into(),
+                        name,
+                        hidden: hidden == "1",
+                        offset: offset.map_or(d.offset, |v| v.clamp(-100, 100)),
+                        max: max.map_or(d.max, |v: i32| v.clamp(min as i32 + 1, 100) as u32),
+                        min,
+                    });
+                }
                 _ => {}
             }
         }
@@ -43,12 +79,14 @@ impl Config {
 
     pub fn save(&self) {
         let mut text = format!("linked\t{}\n", self.linked as u8);
-        for d in self
-            .displays
-            .iter()
-            .filter(|d| d.hidden || !d.name.is_empty())
-        {
-            text += &format!("display\t{}\t{}\t{}\n", d.id, d.hidden as u8, d.name);
+        for d in &self.displays {
+            if !d.hidden && d.name.is_empty() && (d.offset, d.min, d.max) == (0, 0, 100) {
+                continue;
+            }
+            text += &format!(
+                "display\t{}\t{}\t{}\t{}\t{}\t{}\n",
+                d.id, d.hidden as u8, d.name, d.offset, d.min, d.max
+            );
         }
         let path = path();
         if let Some(dir) = path.parent() {
@@ -61,8 +99,11 @@ impl Config {
         }
     }
 
-    pub fn display(&self, id: &str) -> Option<&DisplayPrefs> {
-        self.displays.iter().find(|d| d.id == id)
+    pub fn display(&self, id: &str) -> &DisplayPrefs {
+        self.displays
+            .iter()
+            .find(|d| d.id == id)
+            .unwrap_or(&DEFAULT_DISPLAY)
     }
 
     pub fn display_mut(&mut self, id: &str) -> &mut DisplayPrefs {
@@ -71,7 +112,8 @@ impl Config {
             None => {
                 self.displays.push(DisplayPrefs {
                     id: id.into(),
-                    ..Default::default()
+                    name: String::new(),
+                    ..DEFAULT_DISPLAY
                 });
                 self.displays.last_mut().unwrap()
             }

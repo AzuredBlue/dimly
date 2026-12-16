@@ -13,7 +13,7 @@ pub fn show(
     displays: Vec<DisplaySettings>,
     linked: bool,
     on_linked: impl Fn(bool) + 'static,
-    on_display: impl Fn(usize, String, bool) + 'static,
+    on_display: impl Fn(usize, DisplaySettings) + 'static,
 ) {
     if let Some(open) = OPEN.with_borrow(|w| w.as_ref().map(ComponentHandle::clone_strong)) {
         open.window().set_minimized(false);
@@ -26,7 +26,7 @@ pub fn show(
     ui.set_displays(ModelRc::new(VecModel::from(displays)));
     ui.on_autostart_toggled(config::set_autostart);
     ui.on_linked_toggled(on_linked);
-    ui.on_display_changed(move |i, name, shown| on_display(i as usize, name.into(), shown));
+    ui.on_display_changed(move |i, d| on_display(i as usize, d));
     ui.window().on_close_requested(|| {
         if let Some(ui) = OPEN.take() {
             slint::Timer::single_shot(Duration::ZERO, move || drop(ui));
