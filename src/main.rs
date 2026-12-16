@@ -35,7 +35,6 @@ struct Entry {
 }
 
 struct App {
-    tray: Tray,
     entries: Vec<Entry>,
     rows: Option<Rc<VecModel<Row>>>,
     closed_at: Option<Instant>,
@@ -43,6 +42,8 @@ struct App {
 
 thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
+    // Kept out of APP: shell calls can dispatch incoming sent messages, so it is only borrowed shared.
+    static TRAY: RefCell<Option<Tray>> = const { RefCell::new(None) };
     static OPEN: Cell<bool> = const { Cell::new(false) };
     static EXIT: Cell<bool> = const { Cell::new(false) };
     static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
@@ -63,7 +64,8 @@ fn row(e: &Entry) -> Row {
 }
 
 fn open_flyout() {
-    let (rows, anchor) = with_app(|a| {
+    let anchor = TRAY.with_borrow(|t| t.as_ref().and_then(Tray::icon_rect));
+    let rows = with_app(|a| {
         for e in &a.entries {
             e.worker.refresh();
         }
@@ -71,7 +73,7 @@ fn open_flyout() {
             a.entries.iter().map(row).collect::<Vec<_>>(),
         ));
         a.rows = Some(rows.clone());
-        (rows, a.tray.icon_rect())
+        rows
     });
     flyout::run(rows, anchor, |i, v| {
         with_app(|a| {
@@ -144,7 +146,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                 OPEN.set(true);
             }
         }
-        m if m == TASKBAR_CREATED.get() => with_app(|a| a.tray.add()),
+        m if m == TASKBAR_CREATED.get() => TRAY.with_borrow(|t| t.iter().for_each(Tray::add)),
         _ => return unsafe { DefWindowProcW(hwnd, msg, wp, lp) },
     }
     LRESULT(0)
@@ -189,8 +191,8 @@ fn main() {
                 worker: Worker::spawn(i, d.backend, hwnd),
             })
             .collect();
+        TRAY.set(Some(Tray::new(hwnd)));
         APP.set(Some(App {
-            tray: Tray::new(hwnd),
             entries,
             rows: None,
             closed_at: None,
@@ -214,6 +216,7 @@ fn main() {
                 open_flyout();
             }
         }
+        TRAY.set(None);
         APP.set(None);
     }
 }
