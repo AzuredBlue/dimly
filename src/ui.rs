@@ -13,7 +13,8 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::{
-    SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
+    IsWindowVisible, SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+    SystemParametersInfoW,
 };
 
 slint::include_modules!();
@@ -107,15 +108,33 @@ pub fn reveal<T: ComponentHandle + 'static>(
         if stopped.load(Ordering::Relaxed) {
             return;
         }
+        let hwnd = weak.upgrade().and_then(|ui| hwnd(ui.window()));
+        let hwnd = hwnd.map_or(0, |h| h.0 as isize);
         std::thread::spawn(move || {
+            // The clock starts once the first frame is on screen, so no part of the motion is
+            // spent while the window is still hidden.
+            let hwnd = HWND(hwnd as _);
+            for _ in 0..100 {
+                if unsafe { IsWindowVisible(hwnd) }.as_bool() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            let _ = unsafe { DwmFlush() };
+            let _ = unsafe { DwmFlush() };
             let start = Instant::now();
             while !stopped.load(Ordering::Relaxed) {
                 let frame = Instant::now();
                 if unsafe { DwmFlush() }.is_err() || frame.elapsed() < Duration::from_millis(1) {
                     std::thread::sleep(Duration::from_millis(8));
                 }
-                let t = (start.elapsed().as_secs_f32() / 0.18).min(1.);
-                let next = at((1. - t).powi(3));
+                let fraction = if offset.0 != 0 {
+                    let t = (start.elapsed().as_secs_f32() / 0.22).min(1.);
+                    1. - t * t * (3. - 2. * t)
+                } else {
+                    (1. - start.elapsed().as_secs_f32() / 0.18).max(0.).powi(3)
+                };
+                let next = at(fraction);
                 if next != previous {
                     let cancelled = stopped.clone();
                     if weak

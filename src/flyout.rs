@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 use windows::Win32::Foundation::RECT;
+use windows::Win32::Graphics::Dwm::{DWMWA_TRANSITIONS_FORCEDISABLED, DwmSetWindowAttribute};
 use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
 
 /// Logical pixels between the flyout and the work area edges.
@@ -48,42 +49,64 @@ pub fn show(rows: Rc<VecModel<Row>>, step: i32, anchor: Option<RECT>, callbacks:
         close();
         (c.settings)();
     });
-    let animation = crate::ui::reveal(&ui, position(&ui, anchor), (72, 0));
     let weak = ui.as_weak();
-    let mut created = false;
     ui.window().on_winit_window_event(move |_, ev| {
-        match ev {
-            // The first resize happens while the window is being created; the timer runs once
-            // creation is done and the window is visible with its first frame.
-            winit::event::WindowEvent::Resized(_) if !std::mem::replace(&mut created, true) => {
-                let weak = weak.clone();
-                #[cfg(feature = "trace")]
-                crate::trace::shown(start, weak.clone());
-                slint::Timer::single_shot(Duration::ZERO, move || {
-                    if let Some(ui) = weak.upgrade() {
-                        activate(&ui);
-                    }
-                });
-            }
-            // Hiding while focus moves to another Dimly window would swallow the click there.
-            winit::event::WindowEvent::Focused(false) if !keep_open() => {
-                let weak = weak.clone();
-                slint::Timer::single_shot(Duration::ZERO, move || {
-                    if weak.upgrade().is_some_and(|ui| ui.window().is_visible()) {
-                        close();
-                    }
-                });
-            }
-            _ => {}
+        // Hiding while focus moves to another Dimly window would swallow the click there.
+        if matches!(ev, winit::event::WindowEvent::Focused(false)) && !keep_open() {
+            let weak = weak.clone();
+            slint::Timer::single_shot(Duration::ZERO, move || {
+                if weak.upgrade().is_some_and(|ui| ui.window().is_visible()) {
+                    close();
+                }
+            });
         }
         EventResult::Propagate
     });
-    ui.show().unwrap();
     OPEN.set(Some(OpenFlyout {
-        ui,
-        callbacks,
-        animation,
+        ui: ui.clone_strong(),
+        callbacks: callbacks.clone(),
+        animation: Default::default(),
     }));
+    // Suppress Windows' own fade before mapping the native window. Otherwise the
+    // compositor can show a snapshot while the real window is already moving.
+    slint::spawn_local(async move {
+        let _ = ui.window().winit_window().await;
+        if !OPEN.with_borrow(|open| {
+            open.as_ref()
+                .is_some_and(|f| Rc::ptr_eq(&f.callbacks, &callbacks))
+        }) {
+            return;
+        }
+        if let Some(hwnd) = crate::ui::hwnd(ui.window()) {
+            let disable = 1i32;
+            let result = unsafe {
+                DwmSetWindowAttribute(
+                    hwnd,
+                    DWMWA_TRANSITIONS_FORCEDISABLED,
+                    (&raw const disable).cast(),
+                    size_of::<i32>() as u32,
+                )
+            };
+            #[cfg(feature = "trace")]
+            crate::trace::event(&format!(
+                "native transition disabled={} visible={}",
+                result.is_ok(),
+                ui.window().is_visible()
+            ));
+            let _ = result;
+        }
+        let animation = crate::ui::reveal(&ui, position(&ui, anchor), (72, 0));
+        OPEN.with_borrow_mut(|open| open.as_mut().unwrap().animation = animation);
+        ui.show().unwrap();
+        #[cfg(feature = "trace")]
+        crate::trace::shown(start, ui.as_weak());
+        slint::Timer::single_shot(Duration::ZERO, move || {
+            if ui.window().is_visible() {
+                activate(&ui);
+            }
+        });
+    })
+    .unwrap();
 }
 
 pub fn reposition(anchor: Option<RECT>) {
