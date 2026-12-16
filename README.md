@@ -23,6 +23,18 @@ dimly --set -10 --display 2
 If Dimly is already running the change is passed to it without opening the flyout; otherwise
 Dimly starts and applies it once the displays have been read.
 
+## Hotkeys
+
+Global hotkeys are `hotkey` lines in `%APPDATA%\Dimly\settings.txt`: the action (`up` or `down`,
+one wheel notch for every display, with the overlay), the RegisterHotKey modifier flags and the
+virtual-key code. There are none unless the file has them.
+
+```
+hotkey	up	3	38
+```
+
+The modifiers are a bit mask: `1` Alt, `2` Control, `4` Shift, `8` the Windows key.
+
 ## Build
 
 ```

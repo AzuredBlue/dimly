@@ -17,9 +17,32 @@ pub struct Config {
     pub transition: u32,
     /// Sorted by time.
     pub schedule: Vec<Point>,
+    pub hotkeys: Vec<Hotkey>,
 }
 
 pub const TRANSITIONS: [u32; 5] = [0, 5, 15, 30, 60];
+
+pub struct Hotkey {
+    pub action: Action,
+    /// The RegisterHotKey MOD_* bit flags.
+    pub modifiers: u32,
+    pub vk: u32,
+}
+
+#[derive(Clone, Copy)]
+pub enum Action {
+    Up,
+    Down,
+}
+
+impl Action {
+    pub fn name(self) -> &'static str {
+        match self {
+            Action::Up => "up",
+            Action::Down => "down",
+        }
+    }
+}
 
 pub struct Point {
     /// Minutes after midnight, in half-hour steps.
@@ -129,6 +152,24 @@ impl Config {
                         min,
                     });
                 }
+                (Some("hotkey"), Some(action), Some(modifiers)) => {
+                    let action = match action {
+                        "up" => Action::Up,
+                        "down" => Action::Down,
+                        _ => continue,
+                    };
+                    let Ok(modifiers) = modifiers.parse() else {
+                        continue;
+                    };
+                    let Some(vk) = fields.next().and_then(|v| v.parse().ok()) else {
+                        continue;
+                    };
+                    config.hotkeys.push(Hotkey {
+                        action,
+                        modifiers,
+                        vk,
+                    });
+                }
                 _ => {}
             }
         }
@@ -169,6 +210,9 @@ impl Config {
                 "display\t{}\t{}\t{}\t{}\t{}\t{}\n",
                 d.id, d.hidden as u8, d.name, d.offset, d.min, d.max
             );
+        }
+        for h in &self.hotkeys {
+            text += &format!("hotkey\t{}\t{}\t{}\n", h.action.name(), h.modifiers, h.vk);
         }
         let path = path();
         if let Some(dir) = path.parent() {

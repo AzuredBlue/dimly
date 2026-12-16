@@ -5,6 +5,7 @@ mod config;
 mod ddc;
 mod display;
 mod flyout;
+mod hotkeys;
 mod hotplug;
 mod osd;
 mod schedule;
@@ -571,12 +572,16 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
         WM_BRIGHTNESS => on_brightness(wp.0, lp.0),
         WM_OPEN => defer(open_flyout),
         WM_WHEEL => scroll(wp.0 as u16 as i16 as i32 / WHEEL_DELTA as i32),
-        // Deferred: it can arrive while the app is borrowed.
+        // Both deferred: they can arrive while the app is borrowed.
         WM_COPYDATA => {
             if let Some(command) = unsafe { cli::receive(lp) } {
                 defer(move || with_app(|a| a.command(command)));
             }
             return LRESULT(1);
+        }
+        WM_HOTKEY => {
+            let id = wp.0;
+            defer(move || hotkeys::pressed(id));
         }
         #[cfg(feature = "trace")]
         WM_HOOK_TEST => {
@@ -683,10 +688,13 @@ fn main() {
         hotplug::register(hwnd);
 
         let entries = entries(enumerate(), hwnd, &[]);
+        let config = Config::load();
+        hotkeys::init(hwnd);
+        hotkeys::register(&config.hotkeys);
         TRAY.set(Some(Tray::new(hwnd)));
         APP.set(Some(App {
             entries,
-            config: Config::load(),
+            config,
             linked_value: None,
             rows: None,
             groups: Vec::new(),
@@ -730,6 +738,7 @@ fn main() {
             defer(open_settings);
         }
         slint::run_event_loop_until_quit().unwrap();
+        hotkeys::unregister();
         drop(TRAY.take());
         APP.set(None);
     }
