@@ -56,7 +56,7 @@ pub fn unregister() {
     ACTIVE.with_borrow_mut(|active| {
         for (id, _) in active.drain(..) {
             unsafe {
-                let _ = UnregisterHotKey(None, id);
+                let _ = UnregisterHotKey(Some(HWND(WINDOW.get() as _)), id);
             }
         }
     });

@@ -89,7 +89,10 @@ pub fn send(hwnd: HWND, args: &[String]) {
 
 /// The command in a WM_COPYDATA message's payload, copied out before the call returns.
 pub unsafe fn receive(lp: LPARAM) -> Option<Command> {
-    let data = unsafe { &*(lp.0 as *const COPYDATASTRUCT) };
+    let data = unsafe { (lp.0 as *const COPYDATASTRUCT).as_ref()? };
+    if data.lpData.is_null() {
+        return None;
+    }
     let bytes =
         unsafe { std::slice::from_raw_parts(data.lpData as *const u8, data.cbData as usize) };
     let text = std::str::from_utf8(bytes).ok()?;
