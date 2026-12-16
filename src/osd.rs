@@ -5,14 +5,17 @@ use std::cell::RefCell;
 use std::time::Duration;
 use windows::Win32::Foundation::{COLORREF, RECT};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetWindowLongPtrW, LWA_ALPHA, SetLayeredWindowAttributes, SetWindowLongPtrW,
-    WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
+    GWL_EXSTYLE, GetWindowLongPtrW, HWND_TOPMOST, LWA_ALPHA, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, WS_EX_APPWINDOW,
+    WS_EX_NOACTIVATE,
 };
 
 /// How long the overlay stays after the last change.
 const TIMEOUT: Duration = Duration::from_millis(1500);
 /// Logical pixels between the overlay and the bottom of the work area.
 const MARGIN: f32 = 48.0;
+/// Logical pixels between the bottom-right overlay and the work area corner.
+const CORNER_MARGIN: f32 = 12.0;
 
 thread_local! {
     static OPEN: RefCell<Option<(Osd, Timer, crate::ui::Animation)>> = const { RefCell::new(None) };
@@ -27,6 +30,7 @@ pub fn show(rows: Vec<Row>, anchor: Option<RECT>, bottom_right: bool) {
             return false;
         };
         ui.set_rows(rows.clone());
+        raise(ui);
         timer.restart();
         true
     });
@@ -94,6 +98,7 @@ fn pass_through(ui: &Osd) {
         // Click-through makes the window layered, which is invisible until given an opacity.
         let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA);
     }
+    raise(ui);
 }
 
 /// Position within the work area, computed before the window exists.
@@ -101,50 +106,24 @@ fn position(ui: &Osd, anchor: Option<RECT>, bottom_right: bool) -> PhysicalPosit
     let (work, scale) = crate::ui::work_area(anchor);
     let width = ui.get_osd_width() * scale;
     let height = ui.get_osd_height() * scale;
+    if bottom_right {
+        // Above the clock, where notifications appear.
+        let margin = CORNER_MARGIN * scale;
+        return PhysicalPosition::new(
+            work.right - (width + margin).round() as i32,
+            work.bottom - (height + margin).round() as i32,
+        );
+    }
     PhysicalPosition::new(
-        if bottom_right {
-            tray_x(
-                work,
-                anchor,
-                width.round() as i32,
-                (12.0 * scale).round() as i32,
-            )
-        } else {
-            work.left + (work.right - work.left - width.round() as i32) / 2
-        },
+        work.left + (work.right - work.left - width.round() as i32) / 2,
         work.bottom - (height + MARGIN * scale).round() as i32,
     )
 }
 
-fn tray_x(work: RECT, anchor: Option<RECT>, width: i32, margin: i32) -> i32 {
-    let right = work.right - width - margin;
-    anchor.map_or(right, |r| {
-        let x = r.left + (r.right - r.left - width) / 2;
-        x.max(work.left + margin).min(right)
-    })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn center_above_icon_and_keep_inside_work_area() {
-        let work = RECT {
-            left: -1920,
-            right: 0,
-            ..Default::default()
-        };
-        let icon = |x| {
-            Some(RECT {
-                left: x - 16,
-                right: x + 16,
-                ..Default::default()
-            })
-        };
-        assert_eq!(tray_x(work, icon(-300), 216, 12), -408);
-        assert_eq!(tray_x(work, icon(-30), 216, 12), -228);
-        assert_eq!(tray_x(work, icon(-1900), 216, 12), -1908);
-        assert_eq!(tray_x(work, None, 216, 12), -228);
+/// Keeps the overlay above windows that became topmost after it.
+fn raise(ui: &Osd) {
+    if let Some(hwnd) = crate::ui::hwnd(ui.window()) {
+        let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+        let _ = unsafe { SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, flags) };
     }
 }
