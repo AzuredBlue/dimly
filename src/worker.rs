@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
 
-/// Posted to the notify window: wparam = display index, lparam = percent, or -1 on failure.
+/// Posted to the notify window: wparam = the worker's key, lparam = percent, or -1 on failure.
 pub const WM_BRIGHTNESS: u32 = WM_APP + 2;
 
 const ATTEMPTS: u32 = 3;
