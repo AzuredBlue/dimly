@@ -19,6 +19,9 @@ windows = { version = "0.101", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+[features]
+trace = []
+
 [build-dependencies]
 slint-build = "=1.19.1"
 

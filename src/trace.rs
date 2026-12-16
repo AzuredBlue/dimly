@@ -1,0 +1,77 @@
+//! Measurement hooks, only built with `--features trace`. Output goes to %TEMP%\\dimly-trace.log.
+//! DIMLY_CYCLES=N opens and closes the flyout N times after startup.
+//! DIMLY_SNAPSHOT=<file.bmp> saves the first flyout frame, rendered off-screen.
+use crate::flyout::{self, Flyout};
+use slint::winit_030::WinitWindowAccessor;
+use slint::{ComponentHandle, Timer, Weak};
+use std::io::Write;
+use std::time::{Duration, Instant};
+
+const CYCLE_INTERVAL: Duration = Duration::from_millis(1000);
+const CYCLE_OPEN: Duration = Duration::from_millis(300);
+
+pub fn log(line: &str) {
+    let path = std::env::temp_dir().join("dimly-trace.log");
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let _ = writeln!(f, "{line}");
+    }
+}
+
+pub fn cycles() -> u32 {
+    std::env::var("DIMLY_CYCLES")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0)
+}
+
+pub fn cycle_interval() -> Duration {
+    CYCLE_INTERVAL
+}
+
+/// Called on the first resize, which happens while the window is being created; the zero timer
+/// runs once creation has finished, after the first frame is drawn and the window is made visible.
+pub fn shown(start: Instant, ui: Weak<Flyout>) {
+    Timer::single_shot(Duration::ZERO, move || {
+        let Some(flyout) = ui.upgrade() else { return };
+        let visible = flyout
+            .window()
+            .with_winit_window(|w| w.is_visible())
+            .flatten();
+        log(&format!(
+            "open {:.1} ms visible={visible:?}",
+            start.elapsed().as_secs_f64() * 1000.0
+        ));
+        if let Ok(path) = std::env::var("DIMLY_SNAPSHOT")
+            && let Ok(image) = flyout.window().take_snapshot()
+        {
+            let _ = save_bmp(&path, &image);
+        }
+        if cycles() > 0 {
+            Timer::single_shot(CYCLE_OPEN, move || flyout::close(&ui));
+        }
+    });
+}
+
+fn save_bmp(
+    path: &str,
+    image: &slint::SharedPixelBuffer<slint::Rgba8Pixel>,
+) -> std::io::Result<()> {
+    let (w, h) = (image.width(), image.height());
+    let size = 54 + w * h * 4;
+    let mut out = Vec::with_capacity(size as usize);
+    out.extend_from_slice(b"BM");
+    for v in [size, 0, 54, 40, w, (h as i32).wrapping_neg() as u32] {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&32u16.to_le_bytes());
+    out.extend_from_slice(&[0; 24]);
+    for p in image.as_slice() {
+        out.extend_from_slice(&[p.b, p.g, p.r, p.a]);
+    }
+    std::fs::write(path, out)
+}

@@ -9,9 +9,21 @@ export struct Row {
 export component Flyout inherits Window {
     in property <[Row]> rows;
     callback set-brightness(int, int);
+    callback dismiss();
     no-frame: true;
     title: "Dimly";
     width: 340px;
+    forward-focus: keys;
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.dismiss();
+                return accept;
+            }
+            reject
+        }
+    }
 
     VerticalLayout {
         padding: 16px;
