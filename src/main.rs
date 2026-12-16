@@ -28,7 +28,7 @@ use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{BOOL, PCSTR, PCWSTR, w};
+use windows::core::{BOOL, PCSTR, w};
 use worker::{WM_BRIGHTNESS, Worker};
 
 /// A tray click pressed this soon after the flyout closed is the click that closed it.
@@ -270,12 +270,9 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
             _ => {}
         },
         WM_BRIGHTNESS => on_brightness(wp.0, lp.0),
-        WM_SETTINGCHANGE
-            if lp.0 != 0
-                && unsafe { PCWSTR(lp.0 as *const u16).to_string() }
-                    .is_ok_and(|s| s == "ImmersiveColorSet") =>
-        {
-            theme_menu(hwnd)
+        WM_SETTINGCHANGE if tray::is_theme_change(lp) => {
+            theme_menu(hwnd);
+            TRAY.with_borrow(|t| t.iter().for_each(Tray::refresh));
         }
         #[cfg(feature = "trace")]
         WM_TIMER => {
@@ -287,9 +284,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                 defer(open_flyout);
             }
         }
-        m if m == WM_DPICHANGED || m == WM_SETTINGCHANGE && tray::is_theme_change(lp) => {
-            TRAY.with_borrow(|t| t.iter().for_each(Tray::refresh))
-        }
+        WM_DPICHANGED => TRAY.with_borrow(|t| t.iter().for_each(Tray::refresh)),
         // Also sent when the primary display's DPI changes, while the icon still exists.
         m if m == TASKBAR_CREATED.get() => TRAY.with_borrow(|t| {
             t.iter().for_each(|t| {
