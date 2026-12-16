@@ -8,7 +8,9 @@ export component Osd inherits Window {
     property <length> pad: 10px;
     property <length> gap: 4px;
     property <length> row-height: 22px;
-    out property <length> osd-width: 216px;
+    // Names line up in a column when there are several; a single "All" or name takes its own width.
+    property <length> name-width: 84px;
+    out property <length> osd-width: rows.length > 1 ? 280px : 240px;
     out property <length> osd-height: 2 * pad + rows.length * row-height + (rows.length - 1) * gap;
     no-frame: true;
     title: "Dimly";
@@ -22,6 +24,13 @@ export component Osd inherits Window {
         for row in rows: HorizontalLayout {
             height: root.row-height;
             spacing: 12px;
+            Text {
+                text: row.name;
+                width: root.rows.length > 1 ? root.name-width : min(self.preferred-width, root.name-width);
+                color: root.dark ? #ffffffc8 : #000000a0;
+                overflow: elide;
+                vertical-alignment: center;
+            }
             Rectangle {
                 horizontal-stretch: 1;
                 Rectangle {

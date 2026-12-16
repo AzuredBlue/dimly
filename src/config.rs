@@ -12,7 +12,8 @@ pub struct Config {
     /// Brightness change per mouse wheel notch.
     pub step: u32,
     pub invert_scroll: bool,
-    pub osd_bottom_right: bool,
+    /// 0 bottom center, 1 above the tray icon, 2 screen center.
+    pub osd_position: u32,
     pub displays: Vec<DisplayPrefs>,
     pub idle_on: bool,
     pub idle_minutes: u32,
@@ -21,7 +22,7 @@ pub struct Config {
     pub schedule_on: bool,
     /// Minutes a fade takes to reach its point's time; one of `TRANSITIONS`.
     pub transition: u32,
-    /// Sorted by time.
+    /// Sorted by time; the schedule reorders it by today's sunrise and sunset.
     pub schedule: Vec<Point>,
     pub hotkeys: Vec<Hotkey>,
 }
@@ -137,8 +138,8 @@ impl Config {
                 (Some("step"), Some(value), _) => {
                     config.step = value.parse().map_or(config.step, |v: u32| v.clamp(1, 25))
                 }
-                (Some("osd_bottom_right"), Some(value), _) => {
-                    config.osd_bottom_right = value == "1"
+                (Some("osd_position" | "osd_bottom_right"), Some(value), _) => {
+                    config.osd_position = value.parse().map_or(0, |v: u32| v.min(2))
                 }
                 (Some("idle"), Some(on), Some(minutes)) => {
                     config.idle_on = on == "1";
@@ -227,11 +228,11 @@ impl Config {
 
     pub fn save(&self) {
         let mut text = format!(
-            "linked\t{}\nstep\t{}\ninvert_scroll\t{}\nosd_bottom_right\t{}\nschedule_on\t{}\ntransition\t{}\n",
+            "linked\t{}\nstep\t{}\ninvert_scroll\t{}\nosd_position\t{}\nschedule_on\t{}\ntransition\t{}\n",
             self.linked as u8,
             self.step,
             self.invert_scroll as u8,
-            self.osd_bottom_right as u8,
+            self.osd_position,
             self.schedule_on as u8,
             self.transition
         );

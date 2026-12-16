@@ -342,7 +342,7 @@ fn open_settings() {
                 linked: a.config.linked,
                 step: a.config.step,
                 invert_scroll: a.config.invert_scroll,
-                osd_bottom_right: a.config.osd_bottom_right,
+                osd_position: a.config.osd_position,
             },
         )
     });
@@ -355,9 +355,9 @@ fn open_settings() {
                 a.config.save();
             })
         },
-        |bottom_right| {
+        |position| {
             with_app(|a| {
-                a.config.osd_bottom_right = bottom_right;
+                a.config.osd_position = position;
                 a.config.save();
             })
         },
@@ -466,18 +466,24 @@ fn show_osd() {
     if flyout::is_open() {
         return;
     }
-    let (rows, bottom_right) = with_app(|a| {
+    let (rows, position) = with_app(|a| {
         let rows: Vec<Row> = a
             .groups()
             .iter()
-            .map(|g| a.row(g))
+            .map(|g| {
+                let mut row = a.row(g);
+                if g.len() > 1 {
+                    row.name = "All".into();
+                }
+                row
+            })
             .filter(|r| r.ready)
             .collect();
-        (rows, a.config.osd_bottom_right)
+        (rows, a.config.osd_position)
     });
     if !rows.is_empty() {
         let anchor = TRAY.with_borrow(|t| t.as_ref().and_then(Tray::icon_rect));
-        osd::show(rows, anchor, bottom_right);
+        osd::show(rows, anchor, position);
     }
 }
 

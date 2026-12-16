@@ -23,7 +23,7 @@ thread_local! {
 
 /// Shows the rows near the bottom of the screen for a moment, without taking focus or clicks.
 /// `anchor` selects the monitor.
-pub fn show(rows: Vec<Row>, anchor: Option<RECT>, bottom_right: bool) {
+pub fn show(rows: Vec<Row>, anchor: Option<RECT>, at: u32) {
     let rows = ModelRc::new(VecModel::from(rows));
     let updated = OPEN.with_borrow(|open| {
         let Some((ui, timer, _)) = open else {
@@ -41,7 +41,7 @@ pub fn show(rows: Vec<Row>, anchor: Option<RECT>, bottom_right: bool) {
     }
     let ui = crate::ui::new_popup(Osd::new);
     ui.set_rows(rows);
-    let animation = crate::ui::reveal(&ui, position(&ui, anchor, bottom_right), (0, 8));
+    let animation = crate::ui::reveal(&ui, position(&ui, anchor, at), (0, 8));
     let weak = ui.as_weak();
     let mut created = false;
     ui.window().on_winit_window_event(move |_, ev| {
@@ -101,12 +101,19 @@ fn pass_through(ui: &Osd) {
     raise(ui);
 }
 
-/// Position within the work area, computed before the window exists.
-fn position(ui: &Osd, anchor: Option<RECT>, bottom_right: bool) -> PhysicalPosition {
+/// Position within the work area, computed before the window exists. `at` is as in the config.
+fn position(ui: &Osd, anchor: Option<RECT>, at: u32) -> PhysicalPosition {
     let (work, scale) = crate::ui::work_area(anchor);
     let width = ui.get_osd_width() * scale;
     let height = ui.get_osd_height() * scale;
-    if bottom_right {
+    let left = work.left + (work.right - work.left - width.round() as i32) / 2;
+    if at == 2 {
+        return PhysicalPosition::new(
+            left,
+            work.top + (work.bottom - work.top - height.round() as i32) / 2,
+        );
+    }
+    if at == 1 {
         // Above the clock, where notifications appear.
         let margin = CORNER_MARGIN * scale;
         return PhysicalPosition::new(
@@ -114,10 +121,7 @@ fn position(ui: &Osd, anchor: Option<RECT>, bottom_right: bool) -> PhysicalPosit
             work.bottom - (height + margin).round() as i32,
         );
     }
-    PhysicalPosition::new(
-        work.left + (work.right - work.left - width.round() as i32) / 2,
-        work.bottom - (height + MARGIN * scale).round() as i32,
-    )
+    PhysicalPosition::new(left, work.bottom - (height + MARGIN * scale).round() as i32)
 }
 
 /// Keeps the overlay above windows that became topmost after it.

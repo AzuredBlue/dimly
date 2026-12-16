@@ -687,7 +687,7 @@ export component SettingsWindow inherits Window {
                     icon: "\u{E7F4}";
                     title: "Scroll overlay position";
                     ComboBox {
-                        model: ["Bottom center", "Above tray icon"];
+                        model: ["Bottom center", "Above tray icon", "Screen center"];
                         current-index <=> root.osd-position;
                         width: 168px;
                         selected(_) => { root.osd-position-changed(self.current-index); }

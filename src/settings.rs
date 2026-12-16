@@ -17,14 +17,14 @@ pub struct Preferences {
     pub linked: bool,
     pub step: u32,
     pub invert_scroll: bool,
-    pub osd_bottom_right: bool,
+    pub osd_position: u32,
 }
 
 pub fn show(
     displays: Vec<DisplaySettings>,
     prefs: Preferences,
     on_step: impl Fn(u32) + 'static,
-    on_osd_position: impl Fn(bool) + 'static,
+    on_osd_position: impl Fn(u32) + 'static,
     on_linked: impl Fn(bool) + 'static,
     on_display: impl Fn(usize, DisplaySettings) + 'static,
 ) {
@@ -59,8 +59,8 @@ pub fn show(
     });
     ui.set_linked(prefs.linked);
     ui.set_step(prefs.step as i32);
-    ui.set_osd_position(i32::from(prefs.osd_bottom_right));
-    ui.on_osd_position_changed(move |index| on_osd_position(index == 1));
+    ui.set_osd_position(prefs.osd_position as i32);
+    ui.on_osd_position_changed(move |index| on_osd_position(index as u32));
     ui.on_step_changed(move |v| on_step(v as u32));
     ui.set_displays(ModelRc::new(VecModel::from(displays)));
     ui.on_autostart_toggled(config::set_autostart);
