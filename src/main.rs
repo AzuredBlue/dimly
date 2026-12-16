@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod cli;
 mod config;
 mod ddc;
 mod display;
@@ -77,6 +78,8 @@ struct App {
     groups: Vec<Vec<usize>>,
     closed_at: Option<Instant>,
     schedule: schedule::Scheduler,
+    /// A command line change waiting for the first reads.
+    pending: Option<cli::Pending>,
 }
 
 impl App {
@@ -335,6 +338,7 @@ fn on_brightness(key: usize, monitor: isize) {
         }
         a.update_rows();
         a.watch_hung();
+        a.run_pending();
     });
 }
 
@@ -440,7 +444,7 @@ fn rebuild(displays: Vec<display::Display>, hwnd: HWND) {
 }
 
 /// Runs `f` from Slint's event loop, which windows must be created from.
-fn defer(f: fn()) {
+fn defer(f: impl FnOnce() + Send + 'static) {
     let _ = slint::invoke_from_event_loop(f);
 }
 
@@ -567,6 +571,13 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
         WM_BRIGHTNESS => on_brightness(wp.0, lp.0),
         WM_OPEN => defer(open_flyout),
         WM_WHEEL => scroll(wp.0 as u16 as i16 as i32 / WHEEL_DELTA as i32),
+        // Deferred: it can arrive while the app is borrowed.
+        WM_COPYDATA => {
+            if let Some(command) = unsafe { cli::receive(lp) } {
+                defer(move || with_app(|a| a.command(command)));
+            }
+            return LRESULT(1);
+        }
         #[cfg(feature = "trace")]
         WM_HOOK_TEST => {
             let info = MSLLHOOKSTRUCT {
@@ -615,6 +626,11 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
 }
 
 fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let launch = cli::parse(&args);
+    if let cli::Launch::Invalid = launch {
+        std::process::exit(1);
+    }
     unsafe {
         // Trace builds use their own name so tests can run next to the user's copy.
         let name = if cfg!(feature = "trace") {
@@ -625,10 +641,15 @@ fn main() {
         let _instance = CreateMutexW(None, false, name);
         if GetLastError() == ERROR_ALREADY_EXISTS {
             if let Ok(running) = FindWindowW(w!("Dimly"), w!("Dimly")) {
-                let mut pid = 0;
-                GetWindowThreadProcessId(running, Some(&mut pid));
-                let _ = AllowSetForegroundWindow(pid);
-                let _ = PostMessageW(Some(running), WM_OPEN, WPARAM(0), LPARAM(0));
+                if let cli::Launch::Command(_) = launch {
+                    // The running instance makes the change and does not open the flyout.
+                    cli::send(running, &args);
+                } else {
+                    let mut pid = 0;
+                    GetWindowThreadProcessId(running, Some(&mut pid));
+                    let _ = AllowSetForegroundWindow(pid);
+                    let _ = PostMessageW(Some(running), WM_OPEN, WPARAM(0), LPARAM(0));
+                }
             }
             return;
         }
@@ -671,7 +692,11 @@ fn main() {
             groups: Vec::new(),
             closed_at: None,
             schedule: Default::default(),
+            pending: None,
         }));
+        if let cli::Launch::Command(command) = launch {
+            with_app(|a| a.command(command));
+        }
         #[cfg(feature = "trace")]
         if let Some(v) = std::env::var("DIMLY_SET").ok().and_then(|v| v.parse().ok()) {
             with_app(|a| {

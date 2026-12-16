@@ -9,6 +9,20 @@ laptop panels over WMI.
   until the next one.
 - Light on resources: nothing is polled while the flyout is closed.
 
+## Command line
+
+`dimly --set <value>` sets the brightness; a signed value (`+10`, `-10`) changes it instead.
+`--display <n>` limits the change to one flyout row, counted from 1; without it every shown row
+changes.
+
+```
+dimly --set 40
+dimly --set -10 --display 2
+```
+
+If Dimly is already running the change is passed to it without opening the flyout; otherwise
+Dimly starts and applies it once the displays have been read.
+
 ## Build
 
 ```
