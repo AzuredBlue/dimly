@@ -2,7 +2,6 @@ use crate::ui::{Osd, Row};
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use slint::{ComponentHandle, ModelRc, PhysicalPosition, Timer, TimerMode, VecModel};
 use std::cell::RefCell;
-use std::rc::Rc;
 use std::time::Duration;
 use windows::Win32::Foundation::{COLORREF, RECT};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -16,7 +15,7 @@ const TIMEOUT: Duration = Duration::from_millis(1500);
 const MARGIN: f32 = 48.0;
 
 thread_local! {
-    static OPEN: RefCell<Option<(Osd, Timer, Rc<Timer>)>> = const { RefCell::new(None) };
+    static OPEN: RefCell<Option<(Osd, Timer, crate::ui::Animation)>> = const { RefCell::new(None) };
 }
 
 /// Shows the rows near the bottom of the screen for a moment, without taking focus or clicks.
@@ -38,7 +37,7 @@ pub fn show(rows: Vec<Row>, anchor: Option<RECT>, bottom_right: bool) {
     }
     let ui = crate::ui::new_popup(Osd::new);
     ui.set_rows(rows);
-    let animation = crate::ui::reveal(&ui, position(&ui, anchor, bottom_right), 8);
+    let animation = crate::ui::reveal(&ui, position(&ui, anchor, bottom_right), (0, 8));
     let weak = ui.as_weak();
     let mut created = false;
     ui.window().on_winit_window_event(move |_, ev| {
@@ -104,10 +103,48 @@ fn position(ui: &Osd, anchor: Option<RECT>, bottom_right: bool) -> PhysicalPosit
     let height = ui.get_osd_height() * scale;
     PhysicalPosition::new(
         if bottom_right {
-            work.right - (width + 12.0 * scale).round() as i32
+            tray_x(
+                work,
+                anchor,
+                width.round() as i32,
+                (12.0 * scale).round() as i32,
+            )
         } else {
             work.left + (work.right - work.left - width.round() as i32) / 2
         },
         work.bottom - (height + MARGIN * scale).round() as i32,
     )
+}
+
+fn tray_x(work: RECT, anchor: Option<RECT>, width: i32, margin: i32) -> i32 {
+    let right = work.right - width - margin;
+    anchor.map_or(right, |r| {
+        let x = r.left + (r.right - r.left - width) / 2;
+        x.max(work.left + margin).min(right)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn center_above_icon_and_keep_inside_work_area() {
+        let work = RECT {
+            left: -1920,
+            right: 0,
+            ..Default::default()
+        };
+        let icon = |x| {
+            Some(RECT {
+                left: x - 16,
+                right: x + 16,
+                ..Default::default()
+            })
+        };
+        assert_eq!(tray_x(work, icon(-300), 216, 12), -408);
+        assert_eq!(tray_x(work, icon(-30), 216, 12), -228);
+        assert_eq!(tray_x(work, icon(-1900), 216, 12), -1908);
+        assert_eq!(tray_x(work, None, 216, 12), -228);
+    }
 }

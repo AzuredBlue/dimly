@@ -203,7 +203,20 @@ impl App {
             };
             if m.written != Some(value) {
                 m.written = Some(value);
-                self.set(m.entry, value);
+                let i = m.entry;
+                // Keep the wake-up level current without resending the idle cap.
+                if self.idle.dimmed
+                    && self.entries[i]
+                        .value
+                        .is_some_and(|v| self.output(i, v) == self.output(i, value))
+                {
+                    self.entries[i].value = Some(value);
+                    if let Some(pending) = self.unsent.get_mut(&self.entries[i].id) {
+                        *pending = value;
+                    }
+                } else {
+                    self.set(i, value);
+                }
             }
         }
         let mut members = fade.members.iter();

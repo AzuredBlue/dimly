@@ -1,9 +1,13 @@
 use slint::winit_030::{WinitWindowAccessor, winit};
-use slint::{ComponentHandle, PhysicalPosition, PlatformError, Timer, TimerMode};
+use slint::{ComponentHandle, PhysicalPosition, PlatformError};
 use std::cell::Cell;
-use std::rc::Rc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, POINT, RECT};
+use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint,
 };
@@ -58,11 +62,20 @@ pub fn hwnd(window: &slint::Window) -> Option<HWND> {
         .flatten()
 }
 
+#[derive(Default)]
+pub struct Animation(Arc<AtomicBool>);
+
+impl Animation {
+    pub fn stop(&self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
 pub fn reveal<T: ComponentHandle + 'static>(
     ui: &T,
     position: PhysicalPosition,
-    distance: i32,
-) -> Rc<Timer> {
+    offset: (i32, i32),
+) -> Animation {
     let mut enabled = windows::core::BOOL(0);
     let animations = unsafe {
         SystemParametersInfoW(
@@ -74,34 +87,56 @@ pub fn reveal<T: ComponentHandle + 'static>(
     }
     .is_ok()
         && enabled.as_bool();
-    let timer = Rc::new(Timer::default());
+    let animation = Animation::default();
     if !animations {
         ui.window().set_position(position);
-        return timer;
+        return animation;
     }
-    ui.window()
-        .set_position(PhysicalPosition::new(position.x, position.y + distance));
+    let at = move |fraction: f32| {
+        PhysicalPosition::new(
+            position.x + (offset.0 as f32 * fraction).round() as i32,
+            position.y + (offset.1 as f32 * fraction).round() as i32,
+        )
+    };
+    let mut previous = at(1.);
+    ui.window().set_position(previous);
     let weak = ui.as_weak();
-    let animation = Rc::downgrade(&timer);
-    let mut start = None;
-    timer.start(TimerMode::Repeated, Duration::from_millis(16), move || {
-        let Some(ui) = weak.upgrade() else { return };
-        let progress = (start
-            .get_or_insert_with(Instant::now)
-            .elapsed()
-            .as_secs_f32()
-            / 0.12)
-            .min(1.0);
-        let offset = (distance as f32 * (1.0 - progress).powi(3)).round() as i32;
-        ui.window()
-            .set_position(PhysicalPosition::new(position.x, position.y + offset));
-        if progress == 1.0
-            && let Some(animation) = animation.upgrade()
-        {
-            animation.stop();
+    let stopped = animation.0.clone();
+    // Wait for composition off the UI thread, only during the entrance.
+    slint::Timer::single_shot(Duration::ZERO, move || {
+        if stopped.load(Ordering::Relaxed) {
+            return;
         }
+        std::thread::spawn(move || {
+            let start = Instant::now();
+            while !stopped.load(Ordering::Relaxed) {
+                let frame = Instant::now();
+                if unsafe { DwmFlush() }.is_err() || frame.elapsed() < Duration::from_millis(1) {
+                    std::thread::sleep(Duration::from_millis(8));
+                }
+                let t = (start.elapsed().as_secs_f32() / 0.18).min(1.);
+                let next = at((1. - t).powi(3));
+                if next != previous {
+                    let cancelled = stopped.clone();
+                    if weak
+                        .upgrade_in_event_loop(move |ui| {
+                            if !cancelled.load(Ordering::Relaxed) {
+                                ui.window().set_position(next);
+                            }
+                        })
+                        .is_err()
+                    {
+                        break;
+                    }
+                    previous = next;
+                }
+                if next == position {
+                    break;
+                }
+            }
+        });
     });
-    timer
+    animation
 }
 
 /// The work area and DPI scale of the monitor holding the tray icon.

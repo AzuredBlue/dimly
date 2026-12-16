@@ -19,7 +19,7 @@ pub struct Callbacks {
 struct OpenFlyout {
     ui: Flyout,
     callbacks: Rc<Callbacks>,
-    animation: Rc<slint::Timer>,
+    animation: crate::ui::Animation,
 }
 
 thread_local! {
@@ -48,7 +48,7 @@ pub fn show(rows: Rc<VecModel<Row>>, step: i32, anchor: Option<RECT>, callbacks:
         close();
         (c.settings)();
     });
-    let animation = crate::ui::reveal(&ui, position(&ui, anchor), 10);
+    let animation = crate::ui::reveal(&ui, position(&ui, anchor), (72, 0));
     let weak = ui.as_weak();
     let mut created = false;
     ui.window().on_winit_window_event(move |_, ev| {
