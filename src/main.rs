@@ -4,6 +4,7 @@ mod config;
 mod ddc;
 mod display;
 mod flyout;
+mod hotplug;
 mod settings;
 #[cfg(feature = "trace")]
 mod trace;
@@ -13,7 +14,7 @@ mod wmi;
 mod worker;
 
 use config::{Config, DisplayPrefs};
-use slint::{Model, VecModel};
+use slint::{Model, Timer, TimerMode, VecModel};
 use std::cell::{Cell, RefCell};
 use std::mem::transmute;
 use std::rc::Rc;
@@ -37,6 +38,8 @@ use worker::{WM_BRIGHTNESS, Worker};
 
 /// A tray click pressed this soon after the flyout closed is the click that closed it.
 const REOPEN_GUARD: Duration = Duration::from_millis(300);
+/// Displays are enumerated again this long after the last of a burst of display changes.
+const REENUMERATE_DELAY: Duration = Duration::from_millis(1500);
 /// Posted by a second instance, which then exits, to open the flyout of the running one.
 const WM_OPEN: u32 = WM_APP + 3;
 /// Posted by the mouse hook with the wheel delta in wparam.
@@ -160,6 +163,9 @@ thread_local! {
     static NEXT_KEY: Cell<usize> = const { Cell::new(0) };
     /// The wheel hook, and the tray icon rect it was installed for.
     static HOOK: Cell<Option<(HHOOK, RECT)>> = const { Cell::new(None) };
+    static REENUMERATE: Timer = Timer::default();
+    /// Counts enumerations started; only the latest one's result is used.
+    static GENERATION: Cell<u32> = const { Cell::new(0) };
     #[cfg(feature = "trace")]
     static CYCLES_LEFT: Cell<u32> = const { Cell::new(0) };
 }
@@ -205,7 +211,7 @@ fn open_flyout() {
 }
 
 fn open_settings() {
-    let (displays, linked, step) = with_app(|a| {
+    let (displays, ids, linked, step) = with_app(|a| {
         let displays = (0..a.entries.len())
             .map(|i| {
                 let p = a.prefs(i);
@@ -219,7 +225,8 @@ fn open_settings() {
                 }
             })
             .collect();
-        (displays, a.config.linked, a.config.step)
+        let ids: Vec<String> = a.entries.iter().map(|e| e.id.clone()).collect();
+        (displays, ids, a.config.linked, a.config.step)
     });
     settings::show(
         displays,
@@ -238,10 +245,11 @@ fn open_settings() {
                 a.config.save();
             })
         },
-        |i, d| {
+        // By id: the displays may have been enumerated again since the window opened.
+        move |i, d| {
             with_app(|a| {
-                let id = a.entries[i].id.clone();
-                let p = a.config.display_mut(&id);
+                let id = &ids[i];
+                let p = a.config.display_mut(id);
                 let moved = (p.offset, p.min, p.max) != (d.offset, d.min as u32, d.max as u32);
                 p.name = d.name.replace(['\t', '\r', '\n'], " ").trim().into();
                 p.hidden = !d.shown;
@@ -249,7 +257,7 @@ fn open_settings() {
                 p.min = d.min.clamp(0, 99) as u32;
                 p.max = (d.max as u32).clamp(p.min + 1, 100);
                 a.config.save();
-                if moved {
+                if moved && let Some(i) = a.entries.iter().position(|e| &e.id == id) {
                     a.reapply(i);
                 }
             })
@@ -260,8 +268,12 @@ fn open_settings() {
 fn on_brightness(key: usize, monitor: isize) {
     with_app(|a| {
         let Some(i) = a.entries.iter().position(|e| e.key == key) else {
+            #[cfg(feature = "trace")]
+            trace::event(&format!("stale key {key}"));
             return;
         };
+        #[cfg(feature = "trace")]
+        trace::event(&format!("brightness key {key} {monitor}"));
         let prefs = a.prefs(i);
         // The slider value is kept unless the monitor reports a level it would not produce.
         if monitor >= 0
@@ -308,6 +320,57 @@ fn enumerate() -> Vec<display::Display> {
         .collect();
     display::unique_ids(&mut displays);
     displays
+}
+
+/// One entry per display, with a new worker and key; slider values are kept by id from `old`.
+fn entries(displays: Vec<display::Display>, hwnd: HWND, old: &[Entry]) -> Vec<Entry> {
+    displays
+        .into_iter()
+        .map(|d| {
+            let key = NEXT_KEY.replace(NEXT_KEY.get() + 1);
+            Entry {
+                key,
+                value: old.iter().find(|e| e.id == d.id).and_then(|e| e.value),
+                id: d.id,
+                detected: d.name,
+                worker: Worker::spawn(key, d.backend, hwnd),
+            }
+        })
+        .collect()
+}
+
+/// Enumerates on another thread: opening DDC handles can be slow.
+fn reenumerate(hwnd: HWND) {
+    let generation = GENERATION.get() + 1;
+    GENERATION.set(generation);
+    #[cfg(feature = "trace")]
+    trace::event(&format!("enumerate {generation}"));
+    let hwnd = hwnd.0 as isize;
+    std::thread::spawn(move || {
+        let displays = enumerate();
+        let _ = slint::invoke_from_event_loop(move || {
+            if generation == GENERATION.get() {
+                rebuild(displays, HWND(hwnd as _));
+            }
+        });
+    });
+}
+
+fn rebuild(displays: Vec<display::Display>, hwnd: HWND) {
+    // Its rows refer to entries by index.
+    flyout::close();
+    with_app(|a| {
+        let old = std::mem::take(&mut a.entries);
+        a.entries = entries(displays, hwnd, &old);
+        #[cfg(feature = "trace")]
+        trace::event(&format!(
+            "rebuild {:?}",
+            a.entries
+                .iter()
+                .map(|e| (e.key, e.id.as_str(), e.value))
+                .collect::<Vec<_>>()
+        ));
+    });
 }
 
 /// Runs `f` from Slint's event loop, which windows must be created from.
@@ -450,6 +513,12 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
             let lp = LPARAM((&raw const info) as isize);
             unsafe { mouse_hook(HC_ACTION as i32, WPARAM(WM_MOUSEMOVE as usize), lp) };
         }
+        WM_DISPLAYCHANGE | WM_DEVICECHANGE | WM_POWERBROADCAST if hotplug::changed(msg, wp, lp) => {
+            #[cfg(feature = "trace")]
+            trace::event(&format!("display change {msg:#x}"));
+            let reenumerate = move || reenumerate(hwnd);
+            REENUMERATE.with(|t| t.start(TimerMode::SingleShot, REENUMERATE_DELAY, reenumerate));
+        }
         WM_SETTINGCHANGE if tray::is_theme_change(lp) => {
             theme_menu(hwnd);
             TRAY.with_borrow(|t| t.iter().for_each(Tray::refresh));
@@ -522,20 +591,9 @@ fn main() {
         )
         .unwrap();
         theme_menu(hwnd);
+        hotplug::register(hwnd);
 
-        let entries = enumerate()
-            .into_iter()
-            .map(|d| {
-                let key = NEXT_KEY.replace(NEXT_KEY.get() + 1);
-                Entry {
-                    key,
-                    id: d.id,
-                    detected: d.name,
-                    value: None,
-                    worker: Worker::spawn(key, d.backend, hwnd),
-                }
-            })
-            .collect();
+        let entries = entries(enumerate(), hwnd, &[]);
         TRAY.set(Some(Tray::new(hwnd)));
         APP.set(Some(App {
             entries,

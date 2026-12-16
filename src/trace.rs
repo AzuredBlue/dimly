@@ -11,10 +11,14 @@ use crate::ui::Flyout;
 use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, Timer, Weak};
 use std::io::Write;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 const CYCLE_INTERVAL: Duration = Duration::from_millis(1000);
 const CYCLE_OPEN: Duration = Duration::from_millis(300);
+
+/// The fake monitors' brightness, kept across enumerations like a real monitor's.
+static FAKE_VALUES: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 
 /// DIMLY_FAKE_DISPLAYS=N replaces the real displays with N in-memory ones, so tests never touch
 /// the user's monitors. DIMLY_FAKE_LATENCY_MS delays every call; DIMLY_FAKE_HANG=i never returns
@@ -24,6 +28,7 @@ pub fn fake_displays() -> Option<Vec<Display>> {
     let var = |name| std::env::var(name).ok().and_then(|v| v.parse().ok());
     let latency = Duration::from_millis(var("DIMLY_FAKE_LATENCY_MS").unwrap_or(0));
     let hang = var("DIMLY_FAKE_HANG").map(|i| i as usize);
+    FAKE_VALUES.lock().unwrap().resize(n, 50);
     Some(
         (0..n)
             .map(|i| Display {
@@ -31,7 +36,6 @@ pub fn fake_displays() -> Option<Vec<Display>> {
                 name: format!("Fake display {}", i + 1),
                 backend: Box::new(Fake {
                     index: i,
-                    value: 50,
                     latency,
                     hang: hang == Some(i),
                 }),
@@ -42,7 +46,6 @@ pub fn fake_displays() -> Option<Vec<Display>> {
 
 struct Fake {
     index: usize,
-    value: u32,
     latency: Duration,
     hang: bool,
 }
@@ -61,14 +64,21 @@ impl Fake {
 impl Brightness for Fake {
     fn get(&mut self) -> windows::core::Result<u32> {
         self.wait();
-        Ok(self.value)
+        Ok(FAKE_VALUES.lock().unwrap()[self.index])
     }
 
     fn set(&mut self, percent: u32) -> windows::core::Result<()> {
         self.wait();
-        self.value = percent;
+        FAKE_VALUES.lock().unwrap()[self.index] = percent;
         log(&format!("fake {} set {percent}", self.index));
         Ok(())
+    }
+}
+
+/// DIMLY_TRACE_EVENTS=1 also logs display changes, enumerations and worker results.
+pub fn event(line: &str) {
+    if std::env::var_os("DIMLY_TRACE_EVENTS").is_some() {
+        log(line);
     }
 }
 
