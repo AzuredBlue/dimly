@@ -239,12 +239,11 @@ component IconButton inherits TouchArea {
 
 component ShortcutSetting inherits Setting {
     in property <Shortcut> shortcut;
-    in property <string> hint;
     in property <bool> recording;
     callback record();
     callback cleared();
-    description: root.shortcut.error == "" ? root.hint : root.shortcut.error;
-    description-color: root.shortcut.error == "" ? Theme.secondary : Theme.error;
+    description: root.shortcut.error;
+    description-color: Theme.error;
     HorizontalLayout {
         spacing: 4px;
         VerticalLayout {
@@ -726,7 +725,6 @@ export component SettingsWindow inherits Window {
                 ShortcutSetting {
                     icon: "\u{E706}";
                     title: "Increase brightness";
-                    hint: "One scroll step on every display";
                     shortcut: root.shortcuts[0];
                     recording: root.recording == 0;
                     record => { root.record(root.recording == 0 ? -1 : 0); }
@@ -736,7 +734,6 @@ export component SettingsWindow inherits Window {
                 ShortcutSetting {
                     icon: "\u{EC8A}";
                     title: "Decrease brightness";
-                    hint: "One scroll step on every display";
                     shortcut: root.shortcuts[1];
                     recording: root.recording == 1;
                     record => { root.record(root.recording == 1 ? -1 : 1); }

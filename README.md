@@ -4,10 +4,14 @@ A small Windows tray app to set the brightness of your monitors: external displa
 laptop panels over WMI.
 
 - Click the tray icon for a slider per display; click away or press Esc to close it.
-- Settings: start with Windows, one linked slider for all displays, hide or rename displays.
+- Scroll over the tray icon to adjust all shown displays. In Settings → General, you can invert
+  scrolling and move the brightness overlay from bottom center to bottom right.
+- In Settings, you can start Dimly with Windows, hide or rename displays, and link their sliders.
+  With an offset of −10, a linked slider set to 50 gives that display a value of 40.
 - Schedule: set a brightness for times of day, with a gradual fade to each; a manual change holds
   until the next one.
-- Light on resources: nothing is polled while the flyout is closed.
+- If a scan misses a monitor or a brightness change fails, Dimly retries after 2, 5, 15, 30 and
+  60 seconds. Opening the flyout can trigger another scan after retries stop.
 
 ## Command line
 
@@ -25,9 +29,9 @@ Dimly starts and applies it once the displays have been read.
 
 ## Hotkeys
 
-Set global hotkeys on the Hotkeys page of Settings: one to increase and one to decrease the
-brightness, each one scroll step on every display, with the overlay. There are none until you
-choose them.
+In Settings → Hotkeys, click **Not set** and press a shortcut. Press Escape to cancel or use
+the × button to clear it. Each press changes brightness by one scroll step. Inverting the
+wheel leaves the shortcuts unchanged.
 
 They are stored as `hotkey` lines in `%APPDATA%\Dimly\settings.txt`: the action (`up` or `down`),
 the RegisterHotKey modifier flags and the virtual-key code.
