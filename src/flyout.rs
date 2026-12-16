@@ -19,7 +19,7 @@ pub fn run(rows: Rc<VecModel<Row>>, anchor: Option<RECT>, on_set: impl Fn(usize,
     BACKEND.call_once(|| {
         slint::BackendSelector::new()
             .backend_name("winit".into())
-            .renderer_name("software".into())
+            .renderer_name("skia-software".into())
             .with_winit_window_attributes_hook(|a| {
                 use winit::platform::windows::{CornerPreference, WindowAttributesExtWindows};
                 a.with_skip_taskbar(true)
