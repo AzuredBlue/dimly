@@ -1,5 +1,4 @@
 use std::cell::Cell;
-use std::f32::consts::FRAC_PI_4;
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{CreateBitmap, DeleteObject};
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
@@ -98,7 +97,7 @@ pub fn is_theme_change(lp: LPARAM) -> bool {
 fn icon(hwnd: HWND) -> HICON {
     unsafe {
         let size = GetSystemMetricsForDpi(SM_CXSMICON, GetDpiForWindow(hwnd));
-        let pixels = sun(size, light_taskbar());
+        let pixels = crate::sun::sun(size, 16.0, if light_taskbar() { 0 } else { 0xFFFFFF });
         #[cfg(feature = "trace")]
         crate::trace::icon(size, &pixels);
         let color = CreateBitmap(size, size, 1, 32, Some(pixels.as_ptr().cast()));
@@ -115,39 +114,6 @@ fn icon(hwnd: HWND) -> HICON {
         let _ = DeleteObject(color.into());
         icon.unwrap_or_default()
     }
-}
-
-/// BGRA pixels of an outlined sun with eight rays, `size` square, black on a light taskbar.
-fn sun(size: i32, light: bool) -> Vec<u32> {
-    let unit = size as f32 / 16.0;
-    let stroke = (2.0 * unit).round().max(1.0);
-    // Odd strokes are centred on a pixel to stay crisp.
-    let center = size as f32 / 2.0 - if stroke % 2.0 == 1.0 { 0.5 } else { 0.0 };
-    let radius = 4.5 * unit;
-    let half = stroke / 2.0;
-    // The ends of a ray's centre line; they cross when the stroke is longer than the ray.
-    let (a, b) = (6.5 * unit + half, 7.2 * unit - half);
-    let inside = |x: f32, y: f32| {
-        let (dx, dy) = (x - center, y - center);
-        let d = dx.hypot(dy);
-        (d <= radius && d >= radius - stroke)
-            || (0..8).any(|k| {
-                let (uy, ux) = (k as f32 * FRAC_PI_4).sin_cos();
-                let t = (dx * ux + dy * uy).clamp(a.min(b), a.max(b));
-                (dx - ux * t).hypot(dy - uy * t) <= half
-            })
-    };
-    let rgb = if light { 0 } else { 0xFFFFFF };
-    let sample = |i: i32| (i as f32 + 0.5) / 8.0;
-    (0..size * size)
-        .map(|p| {
-            let (x, y) = ((p % size) as f32, (p / size) as f32);
-            let hits = (0..64)
-                .filter(|&s| inside(x + sample(s % 8), y + sample(s / 8)))
-                .count() as u32;
-            ((hits * 255 + 32) / 64) << 24 | rgb
-        })
-        .collect()
 }
 
 fn light_taskbar() -> bool {

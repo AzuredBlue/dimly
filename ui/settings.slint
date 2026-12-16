@@ -25,6 +25,8 @@ global Theme {
     out property <color> secondary: dark ? #ffffffc8 : #000000a0;
     out property <color> card: dark ? #2b2b2b : #fbfbfb;
     out property <color> stroke: dark ? #1d1d1d : #e5e5e5;
+    out property <color> hover: dark ? #ffffff0f : #0000000a;
+    out property <color> pressed: dark ? #ffffff0a : #00000006;
 }
 
 component Card inherits Rectangle {
@@ -46,9 +48,12 @@ component Setting inherits HorizontalLayout {
     in property <string> icon;
     in property <string> title;
     in property <string> description;
-    padding: 16px;
+    padding-left: 16px;
+    padding-right: 16px;
+    padding-top: 12px;
+    padding-bottom: 12px;
     spacing: 16px;
-    min-height: 68px;
+    min-height: 64px;
     Text {
         text: root.icon;
         font-family: "Segoe Fluent Icons";
@@ -74,9 +79,12 @@ component Setting inherits HorizontalLayout {
 component SubSetting inherits HorizontalLayout {
     in property <string> title;
     in property <string> description;
-    padding: 16px;
     padding-left: 52px;
+    padding-right: 16px;
+    padding-top: 8px;
+    padding-bottom: 8px;
     spacing: 12px;
+    min-height: 48px;
     VerticalLayout {
         alignment: center;
         horizontal-stretch: 1;
@@ -304,8 +312,8 @@ component ScheduleCard inherits Card {
     callback removed();
 
     HorizontalLayout {
-        padding: 16px;
-        padding-right: 8px;
+        padding: 8px;
+        padding-left: 16px;
         spacing: 16px;
         VerticalLayout {
             alignment: center;
@@ -319,12 +327,14 @@ component ScheduleCard inherits Card {
         VerticalLayout {
             alignment: center;
             horizontal-stretch: 1;
-            spacing: 8px;
+            spacing: 4px;
             for s[i] in root.point.sliders: HorizontalLayout {
+                height: 28px;
                 spacing: 12px;
                 if s.name != "": Text {
                     text: s.name;
                     width: 100px;
+                    color: Theme.secondary;
                     overflow: elide;
                     vertical-alignment: center;
                 }
@@ -353,7 +363,7 @@ component ScheduleCard inherits Card {
                 clicked => { root.removed(); }
                 Rectangle {
                     border-radius: 4px;
-                    background: remove.pressed ? (Theme.dark ? #ffffff0a : #00000008) : remove.has-hover ? (Theme.dark ? #ffffff0f : #0000000a) : transparent;
+                    background: remove.pressed ? Theme.pressed : remove.has-hover ? Theme.hover : transparent;
                 }
                 Text {
                     text: "\u{E74D}";
@@ -365,7 +375,69 @@ component ScheduleCard inherits Card {
     }
 }
 
+component NavItem inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <bool> selected;
+    callback clicked();
+    height: 36px;
+    border-radius: 4px;
+    background: touch.pressed ? Theme.pressed : root.selected || touch.has-hover ? Theme.hover : transparent;
+    accessible-role: tab;
+    accessible-label: root.label;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.clicked(); }
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+    if root.selected: Rectangle {
+        x: 0;
+        width: 3px;
+        height: 16px;
+        border-radius: 1.5px;
+        background: Palette.accent-background;
+    }
+    HorizontalLayout {
+        padding-left: 12px;
+        spacing: 12px;
+        Text {
+            text: root.icon;
+            font-family: "Segoe Fluent Icons";
+            font-size: 16px;
+            width: 20px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.label;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component Page inherits ScrollView {
+    in property <string> title;
+    VerticalLayout {
+        padding-left: 28px;
+        padding-right: 28px;
+        padding-top: 20px;
+        padding-bottom: 20px;
+        spacing: 4px;
+        alignment: start;
+        Text {
+            text: root.title;
+            font-size: 28px;
+            font-weight: 600;
+        }
+        Rectangle { height: 12px; }
+        @children
+    }
+}
+
 export component SettingsWindow inherits Window {
+    in property <image> logo;
+    in property <string> version;
+    in-out property <int> page;
     in-out property <bool> autostart;
     in-out property <bool> linked;
     in-out property <int> step;
@@ -385,22 +457,64 @@ export component SettingsWindow inherits Window {
     callback time-selected(int, int);
     callback value-set(int, int, int);
     title: "Dimly settings";
-    width: 560px;
-    height: min(content.preferred-height, 760px);
+    icon: root.logo;
+    width: 800px;
+    height: 600px;
     background: Theme.dark ? #202020 : #f3f3f3;
+
+    public function set-dark(dark: bool) {
+        Palette.color-scheme = dark ? ColorScheme.dark : ColorScheme.light;
+    }
 
     function change(i: int, s: DisplaySettings) {
         root.displays[i] = s;
         root.display-changed(i, s);
     }
 
-    ScrollView {
-        content := VerticalLayout {
-            padding: 24px;
+    HorizontalLayout {
+        VerticalLayout {
+            width: 216px;
+            padding: 8px;
             spacing: 4px;
-            alignment: start;
-            Heading { text: "General"; }
-            Rectangle { height: 4px; }
+            HorizontalLayout {
+                height: 48px;
+                padding-left: 12px;
+                spacing: 12px;
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        source: root.logo;
+                        width: 20px;
+                        height: 20px;
+                    }
+                }
+                Text {
+                    text: "Dimly";
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+            }
+            for item[i] in [
+                { icon: "\u{E713}", label: "General" },
+                { icon: "\u{E7F4}", label: "Displays" },
+                { icon: "\u{E823}", label: "Schedule" },
+            ]: NavItem {
+                icon: item.icon;
+                label: item.label;
+                selected: root.page == i;
+                clicked => { root.page = i; }
+            }
+            Rectangle { }
+            NavItem {
+                icon: "\u{E946}";
+                label: "About";
+                selected: root.page == 3;
+                clicked => { root.page = 3; }
+            }
+        }
+
+        if root.page == 0: Page {
+            title: "General";
             Card {
                 Setting {
                     icon: "\u{E7E8}";
@@ -445,9 +559,10 @@ export component SettingsWindow inherits Window {
                     }
                 }
             }
-            Rectangle { height: 20px; }
-            Heading { text: "Displays"; }
-            Rectangle { height: 4px; }
+        }
+
+        if root.page == 1: Page {
+            title: "Displays";
             for d[i] in root.displays: DisplayCard {
                 display: d;
                 changed(s) => { root.change(i, s); }
@@ -458,9 +573,10 @@ export component SettingsWindow inherits Window {
                     title: "No controllable displays were found";
                 }
             }
-            Rectangle { height: 20px; }
-            Heading { text: "Schedule"; }
-            Rectangle { height: 4px; }
+        }
+
+        if root.page == 2: Page {
+            title: "Schedule";
             Card {
                 Setting {
                     icon: "\u{E823}";
@@ -471,26 +587,8 @@ export component SettingsWindow inherits Window {
                         toggled => { root.schedule-toggled(self.checked); }
                     }
                 }
-            }
-            for p[i] in root.schedule: ScheduleCard {
-                point: p;
-                times: root.times;
-                time-selected(t) => { root.time-selected(i, t); }
-                value-set(s, v) => { root.value-set(i, s, v); }
-                removed => { root.time-removed(i); }
-            }
-            HorizontalLayout {
-                alignment: start;
-                padding-top: 4px;
-                padding-bottom: 4px;
-                Button {
-                    text: "Add time";
-                    clicked => { root.time-added(); }
-                }
-            }
-            Card {
-                Setting {
-                    icon: "\u{E916}";
+                Divider { }
+                SubSetting {
                     title: "Transition";
                     description: "How long before each time the change begins";
                     VerticalLayout {
@@ -500,6 +598,53 @@ export component SettingsWindow inherits Window {
                             model: ["Instant", "5 minutes", "15 minutes", "30 minutes", "60 minutes"];
                             current-index <=> root.transition;
                             selected => { root.transition-selected(self.current-index); }
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                padding-top: 16px;
+                padding-bottom: 4px;
+                Heading {
+                    text: "Times";
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                Button {
+                    text: "Add time";
+                    clicked => { root.time-added(); }
+                }
+            }
+            for p[i] in root.schedule: ScheduleCard {
+                point: p;
+                times: root.times;
+                time-selected(t) => { root.time-selected(i, t); }
+                value-set(s, v) => { root.value-set(i, s, v); }
+                removed => { root.time-removed(i); }
+            }
+        }
+
+        if root.page == 3: Page {
+            title: "About";
+            Card {
+                HorizontalLayout {
+                    padding: 16px;
+                    spacing: 16px;
+                    Image {
+                        source: root.logo;
+                        width: 48px;
+                        height: 48px;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Text {
+                            text: "Dimly";
+                            font-size: 20px;
+                            font-weight: 600;
+                        }
+                        Text {
+                            text: "Version \{root.version}";
+                            color: Theme.secondary;
                         }
                     }
                 }

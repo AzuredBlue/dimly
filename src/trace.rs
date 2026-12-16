@@ -2,6 +2,8 @@
 //! DIMLY_CYCLES=N opens and closes the flyout N times after startup.
 //! DIMLY_SNAPSHOT=<file.bmp> saves the first flyout frame, rendered off-screen.
 //! DIMLY_SETTINGS_SNAPSHOT=<file.bmp> opens the settings window at startup and saves its first frame.
+//! DIMLY_SETTINGS_PAGE=n opens it on page n; DIMLY_SETTINGS_THEME=dark|light forces its colour scheme;
+//! DIMLY_SETTINGS_CLOSE=1 closes it after the snapshot.
 //! DIMLY_SET=<value> sets the first flyout row at startup.
 //! DIMLY_ICON_SNAPSHOT=<file.bmp> saves the drawn tray icon, with its alpha channel.
 //! DIMLY_SCROLL=<notches> steps every row by that many wheel notches once the first values are read.

@@ -10,6 +10,7 @@ mod hotplug;
 mod osd;
 mod schedule;
 mod settings;
+mod sun;
 #[cfg(feature = "trace")]
 mod trace;
 mod tray;
