@@ -230,7 +230,7 @@ component DisplayCard inherits Card {
     Setting {
         icon: "\u{E7F4}";
         title: display.detected;
-        description: "Show in the brightness flyout";
+        description: "Show in flyout";
         shown := Switch {
             checked: display.shown;
             toggled => { update(); }
@@ -249,7 +249,6 @@ component DisplayCard inherits Card {
     Divider { }
     SubSetting {
         title: "Brightness range";
-        description: "Slider 0–100 maps to this range";
         range := RangeSlider {
             width: 180px;
             height: 28px;
@@ -475,25 +474,8 @@ export component SettingsWindow inherits Window {
         VerticalLayout {
             width: 216px;
             padding: 8px;
+            padding-top: 20px;
             spacing: 4px;
-            HorizontalLayout {
-                height: 48px;
-                padding-left: 12px;
-                spacing: 12px;
-                VerticalLayout {
-                    alignment: center;
-                    Image {
-                        source: root.logo;
-                        width: 20px;
-                        height: 20px;
-                    }
-                }
-                Text {
-                    text: "Dimly";
-                    font-weight: 600;
-                    vertical-alignment: center;
-                }
-            }
             for item[i] in [
                 { icon: "\u{E713}", label: "General" },
                 { icon: "\u{E7F4}", label: "Displays" },
@@ -519,7 +501,6 @@ export component SettingsWindow inherits Window {
                 Setting {
                     icon: "\u{E7E8}";
                     title: "Start with Windows";
-                    description: "Open Dimly in the notification area when you sign in";
                     Switch {
                         checked <=> root.autostart;
                         toggled => { root.autostart-toggled(self.checked); }
@@ -530,7 +511,7 @@ export component SettingsWindow inherits Window {
                 Setting {
                     icon: "\u{E71B}";
                     title: "Link displays";
-                    description: "Use one slider to set the brightness of every display";
+                    description: "One slider for all displays";
                     Switch {
                         checked <=> root.linked;
                         toggled => { root.linked-toggled(self.checked); }
@@ -538,6 +519,14 @@ export component SettingsWindow inherits Window {
                 }
                 if root.linked: VerticalLayout {
                     Divider { }
+                    Text {
+                        text: "Offset";
+                        x: 52px;
+                        height: 32px;
+                        vertical-alignment: bottom;
+                        font-size: 12px;
+                        color: Theme.secondary;
+                    }
                     for d[i] in root.displays: LinkedOffsetRow {
                         display: d;
                         index: i;
@@ -549,7 +538,7 @@ export component SettingsWindow inherits Window {
                 Setting {
                     icon: "\u{E962}";
                     title: "Scroll step";
-                    description: "Brightness change per mouse wheel notch";
+                    description: "Per scroll notch or hotkey press";
                     SpinBox {
                         minimum: 1;
                         maximum: 25;
@@ -581,7 +570,6 @@ export component SettingsWindow inherits Window {
                 Setting {
                     icon: "\u{E823}";
                     title: "Use schedule";
-                    description: "Change brightness at set times of day";
                     Switch {
                         checked <=> root.schedule-on;
                         toggled => { root.schedule-toggled(self.checked); }
@@ -590,7 +578,7 @@ export component SettingsWindow inherits Window {
                 Divider { }
                 SubSetting {
                     title: "Transition";
-                    description: "How long before each time the change begins";
+                    description: "Each brightness is reached by its time";
                     VerticalLayout {
                         alignment: center;
                         ComboBox {
