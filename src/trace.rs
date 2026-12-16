@@ -21,13 +21,15 @@ const CYCLE_OPEN: Duration = Duration::from_millis(300);
 static FAKE_VALUES: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 
 /// DIMLY_FAKE_DISPLAYS=N replaces the real displays with N in-memory ones, so tests never touch
-/// the user's monitors. DIMLY_FAKE_LATENCY_MS delays every call; DIMLY_FAKE_HANG=i never returns
-/// from display i. Every set is logged as "fake <i> set <value>".
+/// the user's monitors. DIMLY_FAKE_LATENCY_MS delays every call. DIMLY_FAKE_HANG=i makes every call
+/// to display i after its first stall for DIMLY_FAKE_HANG_MS, or never return.
+/// Every set is logged as "fake <i> set <value>".
 pub fn fake_displays() -> Option<Vec<Display>> {
     let n: usize = std::env::var("DIMLY_FAKE_DISPLAYS").ok()?.parse().ok()?;
     let var = |name| std::env::var(name).ok().and_then(|v| v.parse().ok());
     let latency = Duration::from_millis(var("DIMLY_FAKE_LATENCY_MS").unwrap_or(0));
     let hang = var("DIMLY_FAKE_HANG").map(|i| i as usize);
+    let hang_for = var("DIMLY_FAKE_HANG_MS").map(Duration::from_millis);
     FAKE_VALUES.lock().unwrap().resize(n, 50);
     Some(
         (0..n)
@@ -38,6 +40,8 @@ pub fn fake_displays() -> Option<Vec<Display>> {
                     index: i,
                     latency,
                     hang: hang == Some(i),
+                    hang_for,
+                    answered: false,
                 }),
             })
             .collect(),
@@ -48,14 +52,19 @@ struct Fake {
     index: usize,
     latency: Duration,
     hang: bool,
+    hang_for: Option<Duration>,
+    answered: bool,
 }
 
 impl Fake {
-    fn wait(&self) {
+    fn wait(&mut self) {
         std::thread::sleep(self.latency);
-        if self.hang {
-            loop {
-                std::thread::park();
+        if self.hang && std::mem::replace(&mut self.answered, true) {
+            match self.hang_for {
+                Some(d) => std::thread::sleep(d),
+                None => loop {
+                    std::thread::park();
+                },
             }
         }
     }

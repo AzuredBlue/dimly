@@ -64,7 +64,7 @@ pub fn show(rows: Rc<VecModel<Row>>, step: u32, anchor: Option<RECT>, callbacks:
                 });
             }
             // Hiding while focus moves to another Dimly window would swallow the click there.
-            winit::event::WindowEvent::Focused(false) => {
+            winit::event::WindowEvent::Focused(false) if !keep_open() => {
                 let weak = weak.clone();
                 slint::Timer::single_shot(Duration::ZERO, move || {
                     if weak.upgrade().is_some_and(|ui| ui.window().is_visible()) {
@@ -88,6 +88,14 @@ pub fn close() {
     (callbacks.closed)();
     // This can run inside one of the flyout's own callbacks, so it is dropped afterwards.
     slint::Timer::single_shot(Duration::ZERO, move || drop(ui));
+}
+
+/// Trace builds can keep the flyout open on a hidden desktop, which never holds the focus.
+fn keep_open() -> bool {
+    #[cfg(feature = "trace")]
+    return std::env::var_os("DIMLY_KEEP_OPEN").is_some();
+    #[cfg(not(feature = "trace"))]
+    false
 }
 
 fn activate(ui: &Flyout) {

@@ -40,6 +40,8 @@ use worker::{WM_BRIGHTNESS, Worker};
 const REOPEN_GUARD: Duration = Duration::from_millis(300);
 /// Displays are enumerated again this long after the last of a burst of display changes.
 const REENUMERATE_DELAY: Duration = Duration::from_millis(1500);
+/// A display whose call has not returned after this long is shown as not ready until it does.
+const HUNG_AFTER: Duration = Duration::from_millis(2500);
 /// Posted by a second instance, which then exits, to open the flyout of the running one.
 const WM_OPEN: u32 = WM_APP + 3;
 /// Posted by the mouse hook with the wheel delta in wparam.
@@ -77,6 +79,11 @@ impl App {
         self.config.display(&self.entries[i].id)
     }
 
+    fn hung(&self, i: usize) -> bool {
+        let busy = self.entries[i].worker.busy_for();
+        busy.is_some_and(|d| d >= HUNG_AFTER)
+    }
+
     fn name(&self, i: usize) -> &str {
         match &self.prefs(i).name {
             n if n.is_empty() => &self.entries[i].detected,
@@ -112,8 +119,38 @@ impl App {
             }
             .into(),
             value: value.unwrap_or(0) as i32,
-            ready: value.is_some(),
+            ready: value.is_some() && group.iter().any(|&i| !self.hung(i)),
         }
+    }
+
+    fn update_rows(&self) {
+        if let Some(model) = &self.rows {
+            for (r, group) in self.groups.iter().enumerate() {
+                model.set_row_data(r, self.row(group));
+            }
+            #[cfg(feature = "trace")]
+            trace::event(&format!(
+                "ready {:?}",
+                model.iter().map(|r| r.ready).collect::<Vec<_>>()
+            ));
+        }
+    }
+
+    /// While the flyout is open, updates its rows when the next unfinished call reaches HUNG_AFTER.
+    fn watch_hung(&self) {
+        let busiest = self.rows.as_ref().and_then(|_| {
+            let busy = self.entries.iter().filter_map(|e| e.worker.busy_for());
+            busy.filter(|&d| d < HUNG_AFTER).max()
+        });
+        HUNG_CHECK.with(|t| match busiest {
+            Some(busy) => t.start(TimerMode::SingleShot, HUNG_AFTER - busy, || {
+                with_app(|a| {
+                    a.update_rows();
+                    a.watch_hung();
+                })
+            }),
+            None => t.stop(),
+        });
     }
 
     fn set(&mut self, i: usize, value: u32) {
@@ -121,6 +158,7 @@ impl App {
         let e = &mut self.entries[i];
         e.value = Some(value);
         e.worker.set(monitor);
+        self.watch_hung();
     }
 
     /// Sets a flyout row: one display, or every linked display shifted by its offset.
@@ -164,6 +202,7 @@ thread_local! {
     /// The wheel hook, and the tray icon rect it was installed for.
     static HOOK: Cell<Option<(HHOOK, RECT)>> = const { Cell::new(None) };
     static REENUMERATE: Timer = Timer::default();
+    static HUNG_CHECK: Timer = Timer::default();
     /// Counts enumerations started; only the latest one's result is used.
     static GENERATION: Cell<u32> = const { Cell::new(0) };
     #[cfg(feature = "trace")]
@@ -186,6 +225,7 @@ fn open_flyout() {
         a.groups = a.groups();
         let rows = Rc::new(VecModel::from_iter(a.groups.iter().map(|g| a.row(g))));
         a.rows = Some(rows.clone());
+        a.watch_hung();
         (rows, a.config.step)
     });
     flyout::show(
@@ -204,6 +244,9 @@ fn open_flyout() {
                 with_app(|a| {
                     a.rows = None;
                     a.closed_at = Some(Instant::now());
+                    a.watch_hung();
+                    #[cfg(feature = "trace")]
+                    trace::event("flyout closed");
                 })
             }),
         },
@@ -282,11 +325,8 @@ fn on_brightness(key: usize, monitor: isize) {
             a.entries[i].value = Some(prefs.slider_value(monitor as u32));
             a.linked_value = None;
         }
-        if let Some(model) = &a.rows {
-            for (r, group) in a.groups.iter().enumerate() {
-                model.set_row_data(r, a.row(group));
-            }
-        }
+        a.update_rows();
+        a.watch_hung();
     });
 }
 
