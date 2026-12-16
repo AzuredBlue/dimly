@@ -120,13 +120,13 @@ fn icon(hwnd: HWND) -> HICON {
 /// BGRA pixels of an outlined sun with eight rays, `size` square, black on a light taskbar.
 fn sun(size: i32, light: bool) -> Vec<u32> {
     let unit = size as f32 / 16.0;
-    let stroke = unit.round().max(1.0);
+    let stroke = (2.0 * unit).round().max(1.0);
     // Odd strokes are centred on a pixel to stay crisp.
     let center = size as f32 / 2.0 - if stroke % 2.0 == 1.0 { 0.5 } else { 0.0 };
     let radius = 4.5 * unit;
     let half = stroke / 2.0;
     // The ends of a ray's centre line; they cross when the stroke is longer than the ray.
-    let (a, b) = (6.25 * unit + half, 7.5 * unit - half);
+    let (a, b) = (6.5 * unit + half, 7.2 * unit - half);
     let inside = |x: f32, y: f32| {
         let (dx, dy) = (x - center, y - center);
         let d = dx.hypot(dy);
