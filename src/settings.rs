@@ -45,6 +45,13 @@ pub fn show(
     ui.set_autostart(config::autostart());
     ui.set_linked(linked);
     ui.set_step(step as i32);
+    ui.set_invert_scroll(crate::with_app(|a| a.config.invert_scroll));
+    ui.on_invert_scroll_toggled(|invert| {
+        crate::with_app(|a| {
+            a.config.invert_scroll = invert;
+            a.config.save();
+        });
+    });
     ui.on_step_changed(move |v| on_step(v as u32));
     ui.set_displays(ModelRc::new(VecModel::from(displays)));
     ui.on_autostart_toggled(config::set_autostart);

@@ -11,6 +11,7 @@ pub struct Config {
     pub linked: bool,
     /// Brightness change per mouse wheel notch.
     pub step: u32,
+    pub invert_scroll: bool,
     pub displays: Vec<DisplayPrefs>,
     pub schedule_on: bool,
     /// Minutes a fade takes to reach its point's time; one of `TRANSITIONS`.
@@ -104,6 +105,11 @@ impl DisplayPrefs {
 }
 
 impl Config {
+    pub fn wheel_step(&self) -> i32 {
+        let step = self.step as i32;
+        if self.invert_scroll { -step } else { step }
+    }
+
     pub fn load() -> Self {
         let mut config = Self {
             step: 2,
@@ -117,6 +123,7 @@ impl Config {
             let mut fields = line.split('\t');
             match (fields.next(), fields.next(), fields.next()) {
                 (Some("linked"), Some(value), _) => config.linked = value == "1",
+                (Some("invert_scroll"), Some(value), _) => config.invert_scroll = value == "1",
                 (Some("step"), Some(value), _) => {
                     config.step = value.parse().map_or(config.step, |v: u32| v.clamp(1, 25))
                 }
@@ -193,8 +200,12 @@ impl Config {
 
     pub fn save(&self) {
         let mut text = format!(
-            "linked\t{}\nstep\t{}\nschedule_on\t{}\ntransition\t{}\n",
-            self.linked as u8, self.step, self.schedule_on as u8, self.transition
+            "linked\t{}\nstep\t{}\ninvert_scroll\t{}\nschedule_on\t{}\ntransition\t{}\n",
+            self.linked as u8,
+            self.step,
+            self.invert_scroll as u8,
+            self.schedule_on as u8,
+            self.transition
         );
         for p in &self.schedule {
             for (id, value) in &p.values {

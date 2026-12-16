@@ -71,8 +71,8 @@ pub fn pressed(id: usize) {
             .map(|&(_, action)| action)
     });
     match action {
-        Some(Action::Up) => crate::scroll(1),
-        Some(Action::Down) => crate::scroll(-1),
+        Some(Action::Up) => crate::adjust_all(crate::with_app(|a| a.config.step as i32)),
+        Some(Action::Down) => crate::adjust_all(-crate::with_app(|a| a.config.step as i32)),
         None => {}
     }
 }

@@ -237,7 +237,7 @@ fn open_flyout() {
         let rows = Rc::new(VecModel::from_iter(a.groups.iter().map(|g| a.row(g))));
         a.rows = Some(rows.clone());
         a.watch_hung();
-        (rows, a.config.step)
+        (rows, a.config.wheel_step())
     });
     flyout::show(
         rows,
@@ -346,12 +346,16 @@ fn on_brightness(key: usize, monitor: isize) {
 
 /// Steps every shown row by `notches` wheel notches, clamped to 0-100.
 fn scroll(notches: i32) {
+    adjust_all(notches * with_app(|a| a.config.wheel_step()));
+}
+
+fn adjust_all(delta: i32) {
     with_app(|a| {
         let groups = a.groups();
         for group in &groups {
             let row = a.row(group);
             if row.ready {
-                let value = row.value + notches * a.config.step as i32;
+                let value = row.value + delta;
                 a.set_manual(group, value.clamp(0, 100) as u32);
             }
         }
