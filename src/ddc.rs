@@ -1,5 +1,240 @@
-use crate::display::Display;
+use windows::Win32::Devices::Display::*;
+use windows::Win32::Foundation::{E_FAIL, HANDLE, LPARAM, LUID, RECT};
+use windows::Win32::Graphics::Gdi::{
+    EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFOEXW,
+};
+use windows::core::{BOOL, Error, Result};
+
+use crate::display::{Brightness, Display};
+
+const VCP_BRIGHTNESS: u8 = 0x10;
+
+struct Monitor {
+    handle: HANDLE,
+    max: Option<u32>,
+}
+
+// SAFETY: the handle is not thread-affine and is owned by exactly one Monitor.
+unsafe impl Send for Monitor {}
+
+impl Monitor {
+    /// Returns the raw (current, max) brightness.
+    fn read(&mut self) -> Result<(u32, u32)> {
+        let (mut current, mut max) = (0, 0);
+        let ok = unsafe {
+            GetVCPFeatureAndVCPFeatureReply(
+                self.handle,
+                VCP_BRIGHTNESS,
+                None,
+                &mut current,
+                Some(&mut max),
+            )
+        };
+        if ok == 0 {
+            return Err(Error::from_thread());
+        }
+        if max == 0 {
+            return Err(E_FAIL.into());
+        }
+        self.max = Some(max);
+        Ok((current, max))
+    }
+}
+
+impl Brightness for Monitor {
+    fn get(&mut self) -> Result<u32> {
+        let (current, max) = self.read()?;
+        Ok((current.min(max) * 100 + max / 2) / max)
+    }
+
+    fn set(&mut self, percent: u32) -> Result<()> {
+        let max = match self.max {
+            Some(max) => max,
+            None => self.read()?.1,
+        };
+        let raw = (percent.min(100) * max + 50) / 100;
+        if unsafe { SetVCPFeature(self.handle, VCP_BRIGHTNESS, raw) } == 0 {
+            return Err(Error::from_thread());
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Monitor {
+    fn drop(&mut self) {
+        let _ = unsafe { DestroyPhysicalMonitor(self.handle) };
+    }
+}
 
 pub fn enumerate() -> Vec<Display> {
-    Vec::new()
+    let mut hmonitors: Vec<HMONITOR> = Vec::new();
+    let _ = unsafe {
+        EnumDisplayMonitors(
+            None,
+            None,
+            Some(collect),
+            LPARAM(&raw mut hmonitors as isize),
+        )
+    };
+
+    let names = friendly_names();
+    let mut displays = Vec::new();
+    for hmonitor in hmonitors {
+        let physical = physical_monitors(hmonitor);
+        // In clone mode the EDID names can't be matched to physical monitors.
+        let friendly = (physical.len() == 1)
+            .then(|| gdi_device_name(hmonitor))
+            .flatten()
+            .and_then(|device| names.iter().find(|(gdi, _)| *gdi == device))
+            .map(|(_, name)| name);
+        for monitor in physical {
+            let description = monitor.szPhysicalMonitorDescription;
+            displays.push(Display {
+                name: friendly.cloned().unwrap_or_else(|| utf16(&description)),
+                backend: Box::new(Monitor {
+                    handle: monitor.hPhysicalMonitor,
+                    max: None,
+                }),
+            });
+        }
+    }
+    displays
+}
+
+unsafe extern "system" fn collect(hmonitor: HMONITOR, _: HDC, _: *mut RECT, data: LPARAM) -> BOOL {
+    unsafe { (*(data.0 as *mut Vec<HMONITOR>)).push(hmonitor) };
+    true.into()
+}
+
+fn physical_monitors(hmonitor: HMONITOR) -> Vec<PHYSICAL_MONITOR> {
+    let mut count = 0;
+    if unsafe { GetNumberOfPhysicalMonitorsFromHMONITOR(hmonitor, &mut count) }.is_err() {
+        return Vec::new();
+    }
+    let mut physical = vec![PHYSICAL_MONITOR::default(); count as usize];
+    if unsafe { GetPhysicalMonitorsFromHMONITOR(hmonitor, &mut physical) }.is_err() {
+        return Vec::new();
+    }
+    physical
+}
+
+fn gdi_device_name(hmonitor: HMONITOR) -> Option<String> {
+    let mut info = MONITORINFOEXW::default();
+    info.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
+    unsafe { GetMonitorInfoW(hmonitor, (&raw mut info).cast()) }
+        .as_bool()
+        .then(|| utf16(&info.szDevice))
+}
+
+/// (GDI device name, EDID monitor name) for every active display path.
+fn friendly_names() -> Vec<(String, String)> {
+    let (mut path_count, mut mode_count) = (0, 0);
+    let sizes = unsafe {
+        GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut path_count, &mut mode_count)
+    };
+    if sizes.is_err() {
+        return Vec::new();
+    }
+    let mut paths = vec![DISPLAYCONFIG_PATH_INFO::default(); path_count as usize];
+    let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); mode_count as usize];
+    let query = unsafe {
+        QueryDisplayConfig(
+            QDC_ONLY_ACTIVE_PATHS,
+            &mut path_count,
+            paths.as_mut_ptr(),
+            &mut mode_count,
+            modes.as_mut_ptr(),
+            None,
+        )
+    };
+    if query.is_err() {
+        return Vec::new();
+    }
+    paths.truncate(path_count as usize);
+
+    paths
+        .iter()
+        .filter_map(|path| {
+            let mut source = DISPLAYCONFIG_SOURCE_DEVICE_NAME {
+                header: header::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>(
+                    DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
+                    path.sourceInfo.adapterId,
+                    path.sourceInfo.id,
+                ),
+                ..Default::default()
+            };
+            let mut target = DISPLAYCONFIG_TARGET_DEVICE_NAME {
+                header: header::<DISPLAYCONFIG_TARGET_DEVICE_NAME>(
+                    DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
+                    path.targetInfo.adapterId,
+                    path.targetInfo.id,
+                ),
+                ..Default::default()
+            };
+            let failed = unsafe {
+                DisplayConfigGetDeviceInfo((&raw mut source).cast()) != 0
+                    || DisplayConfigGetDeviceInfo((&raw mut target).cast()) != 0
+            };
+            let name = utf16(&target.monitorFriendlyDeviceName);
+            (!failed && !name.is_empty()).then(|| (utf16(&source.viewGdiDeviceName), name))
+        })
+        .collect()
+}
+
+fn header<T>(
+    r#type: DISPLAYCONFIG_DEVICE_INFO_TYPE,
+    adapter: LUID,
+    id: u32,
+) -> DISPLAYCONFIG_DEVICE_INFO_HEADER {
+    DISPLAYCONFIG_DEVICE_INFO_HEADER {
+        r#type,
+        size: size_of::<T>() as u32,
+        adapterId: adapter,
+        id,
+    }
+}
+
+fn utf16(buffer: &[u16]) -> String {
+    let len = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
+    String::from_utf16_lossy(&buffer[..len])
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Instant;
+
+    fn timed<T>(label: &str, f: impl FnOnce() -> T) -> T {
+        let start = Instant::now();
+        let result = f();
+        println!("  {label}: {:.1?}", start.elapsed());
+        result
+    }
+
+    #[test]
+    #[ignore = "changes the brightness of real monitors"]
+    fn round_trip() {
+        let displays = timed("enumerate", super::enumerate);
+        assert!(!displays.is_empty());
+        for mut display in displays {
+            println!("{}", display.name);
+            let backend = &mut display.backend;
+            let original = timed("get", || backend.get()).unwrap();
+            let target = if original > 50 {
+                original - 10
+            } else {
+                original + 10
+            };
+            let set = timed("set", || backend.set(target));
+            let read_back = timed("get", || backend.get());
+            let restore = timed("set", || backend.set(original));
+            let restored = timed("get", || backend.get());
+            println!(
+                "  original {original}%, set {target}%, read {read_back:?}, restored {restored:?}"
+            );
+            set.unwrap();
+            restore.unwrap();
+            assert_eq!(read_back.unwrap(), target);
+            assert_eq!(restored.unwrap(), original);
+        }
+    }
 }
