@@ -287,7 +287,16 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                 defer(open_flyout);
             }
         }
-        m if m == TASKBAR_CREATED.get() => TRAY.with_borrow(|t| t.iter().for_each(Tray::add)),
+        m if m == WM_DPICHANGED || m == WM_SETTINGCHANGE && tray::is_theme_change(lp) => {
+            TRAY.with_borrow(|t| t.iter().for_each(Tray::refresh))
+        }
+        // Also sent when the primary display's DPI changes, while the icon still exists.
+        m if m == TASKBAR_CREATED.get() => TRAY.with_borrow(|t| {
+            t.iter().for_each(|t| {
+                t.refresh();
+                t.add();
+            })
+        }),
         _ => return unsafe { DefWindowProcW(hwnd, msg, wp, lp) },
     }
     LRESULT(0)

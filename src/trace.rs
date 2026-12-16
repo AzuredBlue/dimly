@@ -2,6 +2,7 @@
 //! DIMLY_CYCLES=N opens and closes the flyout N times after startup.
 //! DIMLY_SNAPSHOT=<file.bmp> saves the first flyout frame, rendered off-screen.
 //! DIMLY_SETTINGS_SNAPSHOT=<file.bmp> opens the settings window at startup and saves its first frame.
+//! DIMLY_ICON_SNAPSHOT=<file.bmp> saves the drawn tray icon, with its alpha channel.
 use crate::flyout;
 use crate::ui::Flyout;
 use slint::winit_030::WinitWindowAccessor;
@@ -55,6 +56,19 @@ pub fn shown(start: Instant, ui: Weak<Flyout>) {
             Timer::single_shot(CYCLE_OPEN, flyout::close);
         }
     });
+}
+
+/// `pixels` are the icon bitmap's BGRA words.
+pub fn icon(size: i32, pixels: &[u32]) {
+    let Ok(path) = std::env::var("DIMLY_ICON_SNAPSHOT") else {
+        return;
+    };
+    let mut image = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(size as u32, size as u32);
+    for (out, p) in image.make_mut_slice().iter_mut().zip(pixels) {
+        let [b, g, r, a] = p.to_le_bytes();
+        *out = slint::Rgba8Pixel { r, g, b, a };
+    }
+    let _ = save_bmp(&path, &image);
 }
 
 pub fn save_bmp(
