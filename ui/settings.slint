@@ -486,10 +486,12 @@ export component SettingsWindow inherits Window {
     in-out property <int> step;
     in-out property <bool> invert-scroll;
     callback invert-scroll-toggled(bool);
+    in-out property <int> osd-position;
     in-out property <[DisplaySettings]> displays;
     callback autostart-toggled(bool);
     callback linked-toggled(bool);
     callback step-changed(int);
+    callback osd-position-changed(int);
     callback display-changed(int, DisplaySettings);
     in-out property <bool> schedule-on;
     in-out property <int> transition;
@@ -640,6 +642,17 @@ export component SettingsWindow inherits Window {
                     Switch {
                         checked <=> root.invert-scroll;
                         toggled => { root.invert-scroll-toggled(self.checked); }
+                    }
+                }
+                Divider { }
+                Setting {
+                    icon: "\u{E7F4}";
+                    title: "Scroll overlay position";
+                    ComboBox {
+                        model: ["Bottom center", "Bottom right"];
+                        current-index <=> root.osd-position;
+                        width: 144px;
+                        selected(_) => { root.osd-position-changed(self.current-index); }
                     }
                 }
             }

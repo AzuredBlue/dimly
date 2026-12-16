@@ -13,11 +13,18 @@ thread_local! {
     static OPEN: RefCell<Option<SettingsWindow>> = const { RefCell::new(None) };
 }
 
+pub struct Preferences {
+    pub linked: bool,
+    pub step: u32,
+    pub invert_scroll: bool,
+    pub osd_bottom_right: bool,
+}
+
 pub fn show(
     displays: Vec<DisplaySettings>,
-    linked: bool,
-    step: u32,
+    prefs: Preferences,
     on_step: impl Fn(u32) + 'static,
+    on_osd_position: impl Fn(bool) + 'static,
     on_linked: impl Fn(bool) + 'static,
     on_display: impl Fn(usize, DisplaySettings) + 'static,
 ) {
@@ -43,15 +50,17 @@ pub fn show(
         }
     }
     ui.set_autostart(config::autostart());
-    ui.set_linked(linked);
-    ui.set_step(step as i32);
-    ui.set_invert_scroll(crate::with_app(|a| a.config.invert_scroll));
+    ui.set_invert_scroll(prefs.invert_scroll);
     ui.on_invert_scroll_toggled(|invert| {
         crate::with_app(|a| {
             a.config.invert_scroll = invert;
             a.config.save();
         });
     });
+    ui.set_linked(prefs.linked);
+    ui.set_step(prefs.step as i32);
+    ui.set_osd_position(i32::from(prefs.osd_bottom_right));
+    ui.on_osd_position_changed(move |index| on_osd_position(index == 1));
     ui.on_step_changed(move |v| on_step(v as u32));
     ui.set_displays(ModelRc::new(VecModel::from(displays)));
     ui.on_autostart_toggled(config::set_autostart);
