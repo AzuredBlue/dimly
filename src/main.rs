@@ -780,6 +780,9 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let launch = cli::parse(&args);
+    if let cli::Launch::Query { list, display } = launch {
+        std::process::exit(cli::query(list, display));
+    }
     if let cli::Launch::Invalid = launch {
         std::process::exit(1);
     }

@@ -1,5 +1,4 @@
-//! The command line: `dimly.exe --set <value> [--display <n>]`, handled by the running instance
-//! through WM_COPYDATA, or by this one at startup when none is running.
+//! Queries read the displays once. Changes go to the tray instance through WM_COPYDATA.
 use crate::App;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
@@ -10,6 +9,7 @@ use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_COPYDATA};
 #[derive(Clone, Copy)]
 pub enum Launch {
     App,
+    Query { list: bool, display: Option<usize> },
     Command(Command),
     Invalid,
 }
@@ -37,20 +37,28 @@ pub fn parse(args: &[String]) -> Launch {
         return Launch::App;
     }
     let mut set = None;
+    let mut query = None;
     let mut display = None;
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--set" => match args.next().and_then(|v| value(v)) {
+            "--get" | "--list" if query.is_none() && set.is_none() => query = Some(arg == "--list"),
+            "--set" if query.is_none() && set.is_none() => match args.next().and_then(|v| value(v))
+            {
                 Some(v) => set = Some(v),
                 None => return Launch::Invalid,
             },
-            "--display" => match args.next().and_then(|n| n.parse().ok()).filter(|&n| n > 0) {
-                Some(n) => display = Some(n),
-                None => return Launch::Invalid,
-            },
+            "--display" if display.is_none() => {
+                match args.next().and_then(|n| n.parse().ok()).filter(|&n| n > 0) {
+                    Some(n) => display = Some(n),
+                    None => return Launch::Invalid,
+                }
+            }
             _ => return Launch::Invalid,
         }
+    }
+    if let Some(list) = query {
+        return Launch::Query { list, display };
     }
     match set {
         Some((value, relative)) => Launch::Command(Command {
@@ -66,7 +74,94 @@ pub fn parse(args: &[String]) -> Launch {
 fn value(text: &str) -> Option<(i32, bool)> {
     let value: i32 = text.parse().ok()?;
     let relative = text.starts_with(['+', '-']);
-    (value.abs() <= 100 && (relative || value >= 0)).then_some((value, relative))
+    (-100..=100).contains(&value).then_some((value, relative))
+}
+
+pub fn query(list: bool, display: Option<usize>) -> i32 {
+    use std::io::Write;
+    use std::time::Duration;
+    use windows::Win32::System::Console::*;
+
+    // A GUI executable has no console unless its caller redirected stdout.
+    unsafe {
+        if GetStdHandle(STD_OUTPUT_HANDLE).is_err() {
+            let _ = AttachConsole(ATTACH_PARENT_PROCESS);
+        }
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(crate::enumerate().0);
+    });
+    let Ok(displays) = rx.recv_timeout(Duration::from_secs(5)) else {
+        return 2;
+    };
+    let config = crate::config::Config::load();
+    let mut shown: Vec<_> = displays
+        .into_iter()
+        .filter(|d| !config.display(&d.id).hidden)
+        .collect();
+    let linked = config.linked && shown.len() > 1;
+    if shown.is_empty() || display.is_some_and(|n| n > if linked { 1 } else { shown.len() }) {
+        return 2;
+    }
+    if !linked && let Some(n) = display {
+        shown = vec![shown.remove(n - 1)];
+    }
+    let deadline = std::time::Instant::now() + Duration::from_secs(3);
+    let reads: Vec<_> = shown
+        .into_iter()
+        .map(|mut d| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(d.backend.get().ok());
+            });
+            (d.id, d.name, rx)
+        })
+        .collect();
+    let mut rows = Vec::new();
+    for (id, name, rx) in reads {
+        let prefs = config.display(&id);
+        let value = rx
+            .recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()))
+            .ok()
+            .flatten()
+            .map(|v| prefs.slider_value(v));
+        if linked {
+            if let Some(v) = value {
+                rows.push(("All displays".into(), Some(crate::shift(v, -prefs.offset))));
+                break;
+            }
+        } else {
+            rows.push((
+                if prefs.name.is_empty() {
+                    name
+                } else {
+                    prefs.name.clone()
+                },
+                value,
+            ));
+        }
+    }
+    if rows.is_empty() {
+        rows.push(("All displays".into(), None));
+    }
+    let mut out = std::io::stdout().lock();
+    for (i, (name, value)) in rows.iter().enumerate() {
+        let v = value.map_or_else(|| "unavailable".into(), |v| v.to_string());
+        let result = if list {
+            writeln!(out, "{}\t{name}\t{v}", display.unwrap_or(i + 1))
+        } else {
+            writeln!(out, "{v}")
+        };
+        if result.is_err() {
+            return 2;
+        }
+    }
+    if !list && rows.iter().any(|r| r.1.is_none()) {
+        2
+    } else {
+        0
+    }
 }
 
 /// Sends the arguments to the running instance, which parses and makes the change.
