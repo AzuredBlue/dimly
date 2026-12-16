@@ -1,6 +1,9 @@
+use crate::ui::{Flyout, Row};
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use slint::{ComponentHandle, ModelRc, PhysicalPosition, VecModel};
+use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Duration;
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint,
@@ -8,37 +11,40 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
 
-slint::include_modules!();
-
 /// Logical pixels between the flyout and the work area edges.
 const MARGIN: f32 = 12.0;
 
-/// Shows the flyout and returns once it has been closed and destroyed.
-pub fn run(rows: Rc<VecModel<Row>>, anchor: Option<RECT>, on_set: impl Fn(usize, u32) + 'static) {
-    static BACKEND: std::sync::Once = std::sync::Once::new();
-    BACKEND.call_once(|| {
-        slint::BackendSelector::new()
-            .backend_name("winit".into())
-            .renderer_name("skia-software".into())
-            .with_winit_window_attributes_hook(|a| {
-                use winit::platform::windows::{CornerPreference, WindowAttributesExtWindows};
-                a.with_skip_taskbar(true)
-                    .with_resizable(false)
-                    .with_corner_preference(CornerPreference::Round)
-                    .with_window_level(winit::window::WindowLevel::AlwaysOnTop)
-                    .with_active(false)
-            })
-            .select()
-            .unwrap();
-    });
+pub struct Callbacks {
+    pub set: Box<dyn Fn(usize, u32)>,
+    pub settings: Box<dyn Fn()>,
+    pub closed: Box<dyn Fn()>,
+}
 
+thread_local! {
+    static OPEN: RefCell<Option<(Flyout, Rc<Callbacks>)>> = const { RefCell::new(None) };
+}
+
+pub fn is_open() -> bool {
+    OPEN.with_borrow(Option::is_some)
+}
+
+pub fn show(rows: Rc<VecModel<Row>>, anchor: Option<RECT>, callbacks: Callbacks) {
+    if is_open() {
+        return;
+    }
     #[cfg(feature = "trace")]
     let start = std::time::Instant::now();
-    let ui = Flyout::new().unwrap();
+    let callbacks = Rc::new(callbacks);
+    let ui = crate::ui::new_flyout();
     ui.set_rows(ModelRc::from(rows));
-    ui.on_set_brightness(move |i, v| on_set(i as usize, v as u32));
-    let weak = ui.as_weak();
-    ui.on_dismiss(move || close(&weak));
+    let c = callbacks.clone();
+    ui.on_set_brightness(move |i, v| (c.set)(i as usize, v as u32));
+    ui.on_dismiss(close);
+    let c = callbacks.clone();
+    ui.on_open_settings(move || {
+        close();
+        (c.settings)();
+    });
     ui.window().set_position(position(&ui, anchor));
     let weak = ui.as_weak();
     let mut created = false;
@@ -50,23 +56,34 @@ pub fn run(rows: Rc<VecModel<Row>>, anchor: Option<RECT>, on_set: impl Fn(usize,
                 let weak = weak.clone();
                 #[cfg(feature = "trace")]
                 crate::trace::shown(start, weak.clone());
-                slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                slint::Timer::single_shot(Duration::ZERO, move || {
                     if let Some(ui) = weak.upgrade() {
                         activate(&ui);
                     }
                 });
             }
-            winit::event::WindowEvent::Focused(false) => close(&weak),
+            // Hiding while focus moves to another Dimly window would swallow the click there.
+            winit::event::WindowEvent::Focused(false) => {
+                slint::Timer::single_shot(Duration::ZERO, close)
+            }
             _ => {}
         }
         EventResult::Propagate
     });
     ui.show().unwrap();
-    slint::run_event_loop_until_quit().unwrap();
+    OPEN.set(Some((ui, callbacks)));
 }
 
-/// The window is shown without activation so it appears at once; activating it can stall for
-/// ~100 ms while the shell is still handling the tray click.
+pub fn close() {
+    let Some((ui, callbacks)) = OPEN.take() else {
+        return;
+    };
+    let _ = ui.hide();
+    (callbacks.closed)();
+    // This can run inside one of the flyout's own callbacks, so it is dropped afterwards.
+    slint::Timer::single_shot(Duration::ZERO, move || drop(ui));
+}
+
 fn activate(ui: &Flyout) {
     use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
     ui.window().with_winit_window(|w| {
@@ -76,13 +93,6 @@ fn activate(ui: &Flyout) {
             let _ = unsafe { SetForegroundWindow(HWND(h.hwnd.get() as _)) };
         }
     });
-}
-
-pub fn close(ui: &slint::Weak<Flyout>) {
-    if let Some(ui) = ui.upgrade() {
-        let _ = ui.hide();
-    }
-    let _ = slint::quit_event_loop();
 }
 
 /// Bottom-right corner of the work area of the monitor holding the tray icon. Computed before

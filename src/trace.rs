@@ -1,7 +1,9 @@
 //! Measurement hooks, only built with `--features trace`. Output goes to %TEMP%\\dimly-trace.log.
 //! DIMLY_CYCLES=N opens and closes the flyout N times after startup.
 //! DIMLY_SNAPSHOT=<file.bmp> saves the first flyout frame, rendered off-screen.
-use crate::flyout::{self, Flyout};
+//! DIMLY_SETTINGS_SNAPSHOT=<file.bmp> opens the settings window at startup and saves its first frame.
+use crate::flyout;
+use crate::ui::Flyout;
 use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, Timer, Weak};
 use std::io::Write;
@@ -50,12 +52,12 @@ pub fn shown(start: Instant, ui: Weak<Flyout>) {
             let _ = save_bmp(&path, &image);
         }
         if cycles() > 0 {
-            Timer::single_shot(CYCLE_OPEN, move || flyout::close(&ui));
+            Timer::single_shot(CYCLE_OPEN, flyout::close);
         }
     });
 }
 
-fn save_bmp(
+pub fn save_bmp(
     path: &str,
     image: &slint::SharedPixelBuffer<slint::Rgba8Pixel>,
 ) -> std::io::Result<()> {

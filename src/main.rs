@@ -1,20 +1,24 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod config;
 mod ddc;
 mod display;
 mod flyout;
+mod settings;
 #[cfg(feature = "trace")]
 mod trace;
 mod tray;
+mod ui;
 mod wmi;
 mod worker;
 
-use flyout::Row;
+use config::Config;
 use slint::{Model, VecModel};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use tray::{Tray, WM_TRAY};
+use ui::{DisplaySettings, Row};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{
@@ -26,26 +30,64 @@ use worker::{WM_BRIGHTNESS, Worker};
 
 /// A tray click pressed this soon after the flyout closed is the click that closed it.
 const REOPEN_GUARD: Duration = Duration::from_millis(300);
-const ID_EXIT: usize = 1;
+const ID_SETTINGS: usize = 1;
+const ID_EXIT: usize = 2;
 
 struct Entry {
-    name: String,
+    id: String,
+    detected: String,
     value: Option<u32>,
     worker: Worker,
 }
 
 struct App {
     entries: Vec<Entry>,
+    config: Config,
+    /// While the flyout is open: its rows, and the entries each row controls.
     rows: Option<Rc<VecModel<Row>>>,
+    groups: Vec<Vec<usize>>,
     closed_at: Option<Instant>,
+}
+
+impl App {
+    fn name(&self, i: usize) -> &str {
+        let e = &self.entries[i];
+        match self.config.display(&e.id) {
+            Some(p) if !p.name.is_empty() => &p.name,
+            _ => &e.detected,
+        }
+    }
+
+    /// Flyout rows: one per shown display, or a single one for all of them when linked.
+    fn view(&self) -> (Vec<Row>, Vec<Vec<usize>>) {
+        let shown: Vec<usize> = (0..self.entries.len())
+            .filter(|&i| {
+                !self
+                    .config
+                    .display(&self.entries[i].id)
+                    .is_some_and(|p| p.hidden)
+            })
+            .collect();
+        let row = |name: &str, group: &[usize]| {
+            let value = group.iter().find_map(|&i| self.entries[i].value);
+            Row {
+                name: name.into(),
+                value: value.unwrap_or(0) as i32,
+                ready: value.is_some(),
+            }
+        };
+        if self.config.linked && shown.len() > 1 {
+            return (vec![row("All displays", &shown)], vec![shown]);
+        }
+        let rows = shown.iter().map(|&i| row(self.name(i), &[i])).collect();
+        (rows, shown.into_iter().map(|i| vec![i]).collect())
+    }
 }
 
 thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
     // Kept out of APP: shell calls can dispatch incoming sent messages, so it is only borrowed shared.
     static TRAY: RefCell<Option<Tray>> = const { RefCell::new(None) };
-    static OPEN: Cell<bool> = const { Cell::new(false) };
-    static EXIT: Cell<bool> = const { Cell::new(false) };
     static SKIP_CLICK: Cell<bool> = const { Cell::new(false) };
     static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
     #[cfg(feature = "trace")]
@@ -56,36 +98,75 @@ fn with_app<T>(f: impl FnOnce(&mut App) -> T) -> T {
     APP.with_borrow_mut(|a| f(a.as_mut().unwrap()))
 }
 
-fn row(e: &Entry) -> Row {
-    Row {
-        name: e.name.as_str().into(),
-        value: e.value.unwrap_or(0) as i32,
-        ready: e.value.is_some(),
-    }
-}
-
 fn open_flyout() {
     let anchor = TRAY.with_borrow(|t| t.as_ref().and_then(Tray::icon_rect));
     let rows = with_app(|a| {
         for e in &a.entries {
             e.worker.refresh();
         }
-        let rows = Rc::new(VecModel::from(
-            a.entries.iter().map(row).collect::<Vec<_>>(),
-        ));
+        let (rows, groups) = a.view();
+        let rows = Rc::new(VecModel::from(rows));
         a.rows = Some(rows.clone());
+        a.groups = groups;
         rows
     });
-    flyout::run(rows, anchor, |i, v| {
-        with_app(|a| {
-            a.entries[i].worker.set(v);
-            a.entries[i].value = Some(v);
-        })
+    flyout::show(
+        rows,
+        anchor,
+        flyout::Callbacks {
+            set: Box::new(|row, v| {
+                with_app(|a| {
+                    for &i in &a.groups[row] {
+                        a.entries[i].worker.set(v);
+                        a.entries[i].value = Some(v);
+                    }
+                })
+            }),
+            settings: Box::new(open_settings),
+            closed: Box::new(|| {
+                with_app(|a| {
+                    a.rows = None;
+                    a.closed_at = Some(Instant::now());
+                })
+            }),
+        },
+    );
+}
+
+fn open_settings() {
+    let (displays, linked) = with_app(|a| {
+        let displays = (0..a.entries.len())
+            .map(|i| {
+                let e = &a.entries[i];
+                let prefs = a.config.display(&e.id);
+                DisplaySettings {
+                    detected: e.detected.as_str().into(),
+                    name: prefs.map_or("", |p| &p.name).into(),
+                    shown: !prefs.is_some_and(|p| p.hidden),
+                }
+            })
+            .collect();
+        (displays, a.config.linked)
     });
-    with_app(|a| {
-        a.rows = None;
-        a.closed_at = Some(Instant::now());
-    });
+    settings::show(
+        displays,
+        linked,
+        |linked| {
+            with_app(|a| {
+                a.config.linked = linked;
+                a.config.save();
+            })
+        },
+        |i, name, shown| {
+            with_app(|a| {
+                let id = a.entries[i].id.clone();
+                let prefs = a.config.display_mut(&id);
+                prefs.name = name.trim().into();
+                prefs.hidden = !shown;
+                a.config.save();
+            })
+        },
+    );
 }
 
 fn on_brightness(i: usize, value: isize) {
@@ -96,15 +177,25 @@ fn on_brightness(i: usize, value: isize) {
         if value >= 0 {
             e.value = Some(value as u32);
         }
-        if let Some(rows) = &a.rows {
-            rows.set_row_data(i, row(e));
+        if let Some(model) = &a.rows {
+            let (rows, _) = a.view();
+            for (r, row) in rows.into_iter().enumerate().take(model.row_count()) {
+                model.set_row_data(r, row);
+            }
         }
     });
+}
+
+/// Runs `f` from Slint's event loop, which windows must be created from.
+fn defer(f: fn()) {
+    let _ = slint::invoke_from_event_loop(f);
 }
 
 fn show_menu(hwnd: HWND) {
     unsafe {
         let Ok(menu) = CreatePopupMenu() else { return };
+        let _ = AppendMenuW(menu, MF_STRING, ID_SETTINGS, w!("Settings"));
+        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
         let _ = AppendMenuW(menu, MF_STRING, ID_EXIT, w!("Exit"));
         let mut pt = POINT::default();
         let _ = GetCursorPos(&mut pt);
@@ -119,33 +210,30 @@ fn show_menu(hwnd: HWND) {
             None,
         );
         let _ = DestroyMenu(menu);
-        EXIT.set(cmd.0 as usize == ID_EXIT);
-        // Required after TrackPopupMenu so the menu dismisses properly; also wakes the loop to exit.
+        // Required after TrackPopupMenu so the menu dismisses properly.
         let _ = PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0));
+        match cmd.0 as usize {
+            ID_SETTINGS => defer(open_settings),
+            ID_EXIT => {
+                let _ = slint::quit_event_loop();
+            }
+            _ => {}
+        }
     }
-}
-
-/// Tray callbacks arrive as sent messages, which GetMessageW dispatches without returning,
-/// so a posted message is needed to wake the main loop.
-fn request_open(hwnd: HWND) {
-    OPEN.set(true);
-    let _ = unsafe { PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0)) };
 }
 
 extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
         WM_TRAY => match lp.0 as u32 {
             WM_LBUTTONDOWN => {
-                let busy = with_app(|a| {
-                    a.rows.is_some() || a.closed_at.is_some_and(|t| t.elapsed() < REOPEN_GUARD)
-                });
-                SKIP_CLICK.set(busy);
+                let recent = with_app(|a| a.closed_at.is_some_and(|t| t.elapsed() < REOPEN_GUARD));
+                SKIP_CLICK.set(recent || flyout::is_open());
             }
             WM_LBUTTONUP if !SKIP_CLICK.replace(false) => {
-                // The shell lets us take the foreground only while handling its click, so the
-                // flyout shown afterwards is activated and gets focus-loss events.
+                // The shell lets us take the foreground only while handling its click; this
+                // is what later allows the flyout to be activated.
                 let _ = unsafe { SetForegroundWindow(hwnd) };
-                request_open(hwnd);
+                defer(open_flyout);
             }
             WM_RBUTTONUP => show_menu(hwnd),
             _ => {}
@@ -158,7 +246,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
             if left == 0 {
                 let _ = unsafe { KillTimer(Some(hwnd), 1) };
             } else {
-                request_open(hwnd);
+                defer(open_flyout);
             }
         }
         m if m == TASKBAR_CREATED.get() => TRAY.with_borrow(|t| t.iter().for_each(Tray::add)),
@@ -201,7 +289,8 @@ fn main() {
             .chain(wmi::enumerate())
             .enumerate()
             .map(|(i, d)| Entry {
-                name: d.name,
+                id: d.id,
+                detected: d.name,
                 value: None,
                 worker: Worker::spawn(i, d.backend, hwnd),
             })
@@ -209,7 +298,9 @@ fn main() {
         TRAY.set(Some(Tray::new(hwnd)));
         APP.set(Some(App {
             entries,
+            config: Config::load(),
             rows: None,
+            groups: Vec::new(),
             closed_at: None,
         }));
         #[cfg(feature = "trace")]
@@ -223,14 +314,13 @@ fn main() {
             );
         }
 
-        let mut msg = MSG::default();
-        while !EXIT.get() && GetMessageW(&mut msg, None, 0, 0).as_bool() {
-            let _ = TranslateMessage(&msg);
-            DispatchMessageW(&msg);
-            if OPEN.replace(false) {
-                open_flyout();
-            }
+        // Slint's loop also dispatches the tray window's messages, and idles without polling.
+        ui::init();
+        #[cfg(feature = "trace")]
+        if std::env::var_os("DIMLY_SETTINGS_SNAPSHOT").is_some() {
+            defer(open_settings);
         }
+        slint::run_event_loop_until_quit().unwrap();
         TRAY.set(None);
         APP.set(None);
     }

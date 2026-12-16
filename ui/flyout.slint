@@ -1,4 +1,4 @@
-import { Slider } from "std-widgets.slint";
+import { Slider, Palette } from "std-widgets.slint";
 
 export struct Row {
     name: string,
@@ -6,21 +6,33 @@ export struct Row {
     ready: bool,
 }
 
+component Icon inherits Text {
+    font-family: "Segoe Fluent Icons";
+    font-size: 16px;
+    vertical-alignment: center;
+    horizontal-alignment: center;
+}
+
 export component Flyout inherits Window {
     in property <[Row]> rows;
     callback set-brightness(int, int);
     callback dismiss();
+    callback open-settings();
+    property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    property <color> secondary: dark ? #ffffffc8 : #000000a0;
     // Fixed so the size is known before the window exists and it can be created in place.
-    property <length> pad: 16px;
-    property <length> gap: 12px;
-    property <length> row-height: 40px;
+    property <length> pad: 20px;
+    property <length> gap: 16px;
+    property <length> row-height: 56px;
+    property <length> footer-height: 48px;
     property <int> row-count: max(rows.length, 1);
+    out property <length> flyout-width: 360px;
+    out property <length> flyout-height: 2 * pad + row-count * row-height + (row-count - 1) * gap + footer-height;
     no-frame: true;
     title: "Dimly";
-    out property <length> flyout-width: 340px;
-    out property <length> flyout-height: 2 * pad + row-count * row-height + (row-count - 1) * gap;
     width: flyout-width;
     height: flyout-height;
+    background: dark ? #2c2c2c : #f3f3f3;
     forward-focus: keys;
 
     keys := FocusScope {
@@ -33,27 +45,81 @@ export component Flyout inherits Window {
         }
 
         VerticalLayout {
-            padding: root.pad;
-            spacing: root.gap;
-            for row[i] in rows: VerticalLayout {
-                height: root.row-height;
-                spacing: 4px;
-                HorizontalLayout {
-                    Text { text: row.name; overflow: elide; horizontal-stretch: 1; }
-                    Text { text: row.ready ? round(s.value) : "-"; }
+            VerticalLayout {
+                padding: root.pad;
+                spacing: root.gap;
+                for row[i] in rows: VerticalLayout {
+                    height: root.row-height;
+                    spacing: 4px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Icon { text: "\u{E7F4}"; font-size: 14px; color: root.secondary; }
+                        Text {
+                            text: row.name;
+                            color: root.secondary;
+                            overflow: elide;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Icon { text: "\u{E706}"; width: 20px; }
+                        s := Slider {
+                            minimum: 0;
+                            maximum: 100;
+                            value: row.value;
+                            enabled: row.ready;
+                            horizontal-stretch: 1;
+                            changed(v) => { root.set-brightness(i, round(v)); }
+                        }
+                        Text {
+                            text: row.ready ? round(s.value) : "–";
+                            width: 28px;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                        }
+                    }
                 }
-                s := Slider {
-                    minimum: 0;
-                    maximum: 100;
-                    value: row.value;
-                    enabled: row.ready;
-                    changed(v) => { root.set-brightness(i, round(v)); }
+                if rows.length == 0: Text {
+                    height: root.row-height;
+                    text: "No controllable displays";
+                    color: root.secondary;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
                 }
             }
-            if rows.length == 0: Text {
-                height: root.row-height;
-                text: "No controllable displays";
-                vertical-alignment: center;
+
+            Rectangle {
+                height: root.footer-height;
+                background: root.dark ? #202020 : #e9e9e9;
+                Rectangle {
+                    y: 0;
+                    height: 1px;
+                    background: root.dark ? #ffffff14 : #0000000f;
+                }
+                HorizontalLayout {
+                    padding-left: root.pad;
+                    padding-right: 8px;
+                    Text {
+                        text: "Brightness";
+                        font-size: 12px;
+                        color: root.secondary;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    gear := TouchArea {
+                        width: 40px;
+                        clicked => { root.open-settings(); }
+                        Rectangle {
+                            width: 32px;
+                            height: 32px;
+                            border-radius: 4px;
+                            background: gear.pressed ? (root.dark ? #ffffff0a : #00000008) : gear.has-hover ? (root.dark ? #ffffff0f : #0000000a) : transparent;
+                        }
+                        Icon { text: "\u{E713}"; }
+                    }
+                }
             }
         }
     }

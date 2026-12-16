@@ -88,13 +88,19 @@ pub fn enumerate() -> Vec<Display> {
         }
         let physical = physical_monitors(hmonitor);
         // In clone mode the EDID names can't be matched to physical monitors.
-        let friendly = path
-            .filter(|p| physical.len() == 1 && !p.name.is_empty())
-            .map(|p| &p.name);
-        for monitor in physical {
+        let path = path.filter(|_| physical.len() == 1);
+        for (i, monitor) in physical.into_iter().enumerate() {
             let description = monitor.szPhysicalMonitorDescription;
+            let description = utf16(&description);
             displays.push(Display {
-                name: friendly.cloned().unwrap_or_else(|| utf16(&description)),
+                id: path.map_or_else(
+                    || format!("{}#{i}", gdi_device_name(hmonitor).unwrap_or_default()),
+                    |p| p.device_path.clone(),
+                ),
+                name: path
+                    .map(|p| p.name.clone())
+                    .filter(|n| !n.is_empty())
+                    .unwrap_or(description),
                 backend: Box::new(Monitor {
                     handle: monitor.hPhysicalMonitor,
                     max: None,
@@ -132,6 +138,7 @@ fn gdi_device_name(hmonitor: HMONITOR) -> Option<String> {
 
 struct Path {
     gdi_device: String,
+    device_path: String,
     name: String,
     internal: bool,
 }
@@ -192,6 +199,7 @@ fn active_paths() -> Vec<Path> {
             );
             (!failed).then(|| Path {
                 gdi_device: utf16(&source.viewGdiDeviceName),
+                device_path: utf16(&target.monitorDevicePath),
                 name: utf16(&target.monitorFriendlyDeviceName),
                 internal,
             })

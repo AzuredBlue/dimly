@@ -8,6 +8,8 @@ pub trait Brightness: Send {
 }
 
 pub struct Display {
+    /// Stable across restarts; used as the settings key.
+    pub id: String,
     pub name: String,
     pub backend: Box<dyn Brightness>,
 }

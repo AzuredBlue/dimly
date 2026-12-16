@@ -74,14 +74,15 @@ pub fn enumerate() -> Vec<Display> {
     });
     panels
         .into_iter()
-        .map(|(name, panel)| Display {
+        .map(|(id, name, panel)| Display {
+            id,
             name,
             backend: Box::new(panel),
         })
         .collect()
 }
 
-fn panels() -> Result<Vec<(String, Panel)>> {
+fn panels() -> Result<Vec<(String, String, Panel)>> {
     let services = connect()?;
     let brightness = instances(&services, "WmiMonitorBrightness")?;
     if brightness.is_empty() {
@@ -115,6 +116,7 @@ fn panels() -> Result<Vec<(String, Panel)>> {
             property(method, w!("__PATH"), string),
         ) {
             panels.push((
+                key.clone(),
                 name,
                 Panel {
                     brightness_path,
