@@ -58,8 +58,10 @@ pub fn show(
     ui.on_linked_toggled(on_linked);
     ui.on_display_changed(move |i, d| on_display(i as usize, d));
     crate::schedule::bind(&ui);
+    crate::hotkeys::bind(&ui);
     ui.window().on_close_requested(|| {
         if let Some(ui) = OPEN.take() {
+            crate::hotkeys::record(&ui, -1);
             slint::Timer::single_shot(Duration::ZERO, move || {
                 drop(ui);
                 #[cfg(feature = "trace")]

@@ -25,9 +25,12 @@ Dimly starts and applies it once the displays have been read.
 
 ## Hotkeys
 
-Global hotkeys are `hotkey` lines in `%APPDATA%\Dimly\settings.txt`: the action (`up` or `down`,
-one wheel notch for every display, with the overlay), the RegisterHotKey modifier flags and the
-virtual-key code. There are none unless the file has them.
+Set global hotkeys on the Hotkeys page of Settings: one to increase and one to decrease the
+brightness, each one scroll step on every display, with the overlay. There are none until you
+choose them.
+
+They are stored as `hotkey` lines in `%APPDATA%\Dimly\settings.txt`: the action (`up` or `down`),
+the RegisterHotKey modifier flags and the virtual-key code.
 
 ```
 hotkey	up	3	38

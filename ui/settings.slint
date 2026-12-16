@@ -20,6 +20,12 @@ export struct ScheduleTime {
     sliders: [ScheduleSlider],
 }
 
+export struct Shortcut {
+    /// Empty when not set.
+    keys: string,
+    error: string,
+}
+
 global Theme {
     out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
     out property <color> secondary: dark ? #ffffffc8 : #000000a0;
@@ -27,6 +33,7 @@ global Theme {
     out property <color> stroke: dark ? #1d1d1d : #e5e5e5;
     out property <color> hover: dark ? #ffffff0f : #0000000a;
     out property <color> pressed: dark ? #ffffff0a : #00000006;
+    out property <color> error: dark ? #ff99a4 : #c42b1c;
 }
 
 component Card inherits Rectangle {
@@ -48,6 +55,7 @@ component Setting inherits HorizontalLayout {
     in property <string> icon;
     in property <string> title;
     in property <string> description;
+    in property <color> description-color: Theme.secondary;
     padding-left: 16px;
     padding-right: 16px;
     padding-top: 12px;
@@ -68,7 +76,7 @@ component Setting inherits HorizontalLayout {
         if root.description != "": Text {
             text: root.description;
             font-size: 12px;
-            color: Theme.secondary;
+            color: root.description-color;
             overflow: elide;
         }
     }
@@ -207,6 +215,54 @@ component RangeSlider inherits Rectangle {
                 root.set-min(v);
             } else {
                 root.set-max(v);
+            }
+        }
+    }
+}
+
+component IconButton inherits TouchArea {
+    in property <string> icon;
+    width: 32px;
+    height: 32px;
+    accessible-role: button;
+    accessible-action-default => { self.clicked(); }
+    Rectangle {
+        border-radius: 4px;
+        background: root.pressed ? Theme.pressed : root.has-hover ? Theme.hover : transparent;
+    }
+    Text {
+        text: root.icon;
+        font-family: "Segoe Fluent Icons";
+        font-size: 16px;
+    }
+}
+
+component ShortcutSetting inherits Setting {
+    in property <Shortcut> shortcut;
+    in property <string> hint;
+    in property <bool> recording;
+    callback record();
+    callback cleared();
+    description: root.shortcut.error == "" ? root.hint : root.shortcut.error;
+    description-color: root.shortcut.error == "" ? Theme.secondary : Theme.error;
+    HorizontalLayout {
+        spacing: 4px;
+        VerticalLayout {
+            alignment: center;
+            Button {
+                min-width: 180px;
+                primary: root.recording;
+                text: root.recording ? "Press a shortcut…" : root.shortcut.keys == "" ? "Not set" : root.shortcut.keys;
+                clicked => { root.record(); }
+            }
+        }
+        VerticalLayout {
+            width: 32px;
+            alignment: center;
+            if root.shortcut.keys != "": IconButton {
+                icon: "\u{E711}";
+                accessible-label: "Remove shortcut";
+                clicked => { root.cleared(); }
             }
         }
     }
@@ -353,22 +409,10 @@ component ScheduleCard inherits Card {
         }
         VerticalLayout {
             alignment: center;
-            remove := TouchArea {
-                width: 32px;
-                height: 32px;
-                accessible-role: button;
+            IconButton {
+                icon: "\u{E74D}";
                 accessible-label: "Remove time";
-                accessible-action-default => { root.removed(); }
                 clicked => { root.removed(); }
-                Rectangle {
-                    border-radius: 4px;
-                    background: remove.pressed ? Theme.pressed : remove.has-hover ? Theme.hover : transparent;
-                }
-                Text {
-                    text: "\u{E74D}";
-                    font-family: "Segoe Fluent Icons";
-                    font-size: 16px;
-                }
             }
         }
     }
@@ -457,6 +501,13 @@ export component SettingsWindow inherits Window {
     callback time-removed(int);
     callback time-selected(int, int);
     callback value-set(int, int, int);
+    /// Up, then down.
+    in property <[Shortcut]> shortcuts;
+    /// The shortcut being recorded, or -1.
+    in property <int> recording: -1;
+    callback record-requested(int);
+    callback shortcut-pressed(string, int);
+    callback shortcut-cleared(int);
     title: "Dimly settings";
     icon: root.logo;
     width: 800px;
@@ -472,6 +523,36 @@ export component SettingsWindow inherits Window {
         root.display-changed(i, s);
     }
 
+    public function record(i: int) {
+        keys.focus();
+        root.record-requested(i);
+    }
+
+    changed page => {
+        if root.recording >= 0 { root.record-requested(-1); }
+    }
+
+    keys := FocusScope {
+        width: 0;
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if root.recording < 0 {
+                return reject;
+            }
+            if !event.repeat {
+                // The MOD_* flags of RegisterHotKey.
+                root.shortcut-pressed(event.text,
+                    (event.modifiers.alt ? 1 : 0) + (event.modifiers.control ? 2 : 0)
+                    + (event.modifiers.shift ? 4 : 0) + (event.modifiers.meta ? 8 : 0));
+            }
+            return accept;
+        }
+        focus-lost => {
+            if root.recording >= 0 { root.record-requested(-1); }
+        }
+    }
+
     HorizontalLayout {
         VerticalLayout {
             width: 216px;
@@ -482,6 +563,7 @@ export component SettingsWindow inherits Window {
                 { icon: "\u{E713}", label: "General" },
                 { icon: "\u{E7F4}", label: "Displays" },
                 { icon: "\u{E823}", label: "Schedule" },
+                { icon: "\u{E765}", label: "Hotkeys" },
             ]: NavItem {
                 icon: item.icon;
                 label: item.label;
@@ -492,8 +574,8 @@ export component SettingsWindow inherits Window {
             NavItem {
                 icon: "\u{E946}";
                 label: "About";
-                selected: root.page == 3;
-                clicked => { root.page = 3; }
+                selected: root.page == 4;
+                clicked => { root.page = 4; }
             }
         }
 
@@ -626,6 +708,31 @@ export component SettingsWindow inherits Window {
         }
 
         if root.page == 3: Page {
+            title: "Hotkeys";
+            Card {
+                ShortcutSetting {
+                    icon: "\u{E706}";
+                    title: "Increase brightness";
+                    hint: "One scroll step on every display";
+                    shortcut: root.shortcuts[0];
+                    recording: root.recording == 0;
+                    record => { root.record(root.recording == 0 ? -1 : 0); }
+                    cleared => { root.shortcut-cleared(0); }
+                }
+                Divider { }
+                ShortcutSetting {
+                    icon: "\u{EC8A}";
+                    title: "Decrease brightness";
+                    hint: "One scroll step on every display";
+                    shortcut: root.shortcuts[1];
+                    recording: root.recording == 1;
+                    record => { root.record(root.recording == 1 ? -1 : 1); }
+                    cleared => { root.shortcut-cleared(1); }
+                }
+            }
+        }
+
+        if root.page == 4: Page {
             title: "About";
             Card {
                 HorizontalLayout {

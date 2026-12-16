@@ -30,7 +30,7 @@ pub struct Hotkey {
     pub vk: u32,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub enum Action {
     Up,
     Down,
