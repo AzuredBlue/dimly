@@ -298,10 +298,28 @@ impl App {
 
     /// After a change to the schedule or to the displays it covers.
     pub fn schedule_changed(&mut self) {
+        self.sort_schedule();
         if let Some(model) = &self.schedule.model {
             model.set_vec(self.cards());
         }
         self.reschedule();
+    }
+
+    /// Orders the points as they happen today, sunrise and sunset at the city's times (last
+    /// without a city). Returns whether the order changed.
+    fn sort_schedule(&mut self) -> bool {
+        let day = now().div_euclid(DAY);
+        let city = self.config.city;
+        let key = move |p: &Point| {
+            match p.time {
+                SUNRISE | SUNSET => city.and_then(|c| c.local_time(day, p.time)),
+                _ => None,
+            }
+            .unwrap_or(day * DAY + i64::from(p.time) * MINUTE)
+        };
+        let sorted = self.config.schedule.is_sorted_by_key(key);
+        self.config.schedule.sort_by_key(key);
+        !sorted
     }
 
     /// The first free half hour from `slot` on.
@@ -346,7 +364,7 @@ impl App {
             point.set(&self.entries[i].id, self.entries[i].value.unwrap_or(50));
         }
         self.config.schedule.push(point);
-        self.config.schedule.sort_by_key(|p| p.time);
+        self.sort_schedule();
         self.config.save();
         self.schedule_changed();
     }
@@ -361,11 +379,10 @@ impl App {
             self.free_time(slot, Some(i))
         };
         self.config.schedule[i].time = time;
-        let sorted = self.config.schedule.is_sorted_by_key(|p| p.time);
-        self.config.schedule.sort_by_key(|p| p.time);
+        let moved = self.sort_schedule();
         self.config.save();
         // The cards are only rebuilt when needed, which would take the focus from the dropdown.
-        if !sorted || time != slot * 30 {
+        if moved || time != slot * 30 {
             self.schedule_changed();
         } else {
             self.reschedule();
@@ -392,6 +409,7 @@ pub fn bind(ui: &SettingsWindow) {
         ui.set_schedule_on(a.config.schedule_on);
         let transition = TRANSITIONS.iter().position(|&t| t == a.config.transition);
         ui.set_transition(transition.unwrap_or(0) as i32);
+        a.sort_schedule();
         model.set_vec(a.cards());
         a.schedule.model = Some(model);
     });
