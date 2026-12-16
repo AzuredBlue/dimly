@@ -15,10 +15,10 @@ use crate::ui::{Flyout, Osd};
 use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, Timer, Weak};
 use std::io::Write;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::Foundation::{E_FAIL, HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_TIMECHANGE};
 
 const CYCLE_INTERVAL: Duration = Duration::from_millis(1000);
@@ -26,33 +26,49 @@ const CYCLE_OPEN: Duration = Duration::from_millis(300);
 
 /// The fake monitors' brightness, kept across enumerations like a real monitor's.
 static FAKE_VALUES: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+static FAKE_ENUMERATIONS: AtomicUsize = AtomicUsize::new(0);
 
 /// DIMLY_FAKE_DISPLAYS=N replaces the real displays with N in-memory ones, so tests never touch
 /// the user's monitors. DIMLY_FAKE_LATENCY_MS delays every call. DIMLY_FAKE_HANG=i makes every call
 /// to display i after its first stall for DIMLY_FAKE_HANG_MS, or never return.
-/// Every set is logged as "fake <i> set <value>".
-pub fn fake_displays() -> Option<Vec<Display>> {
+/// Every set is logged as "fake <i> set <value>", and every failed call as "fake <i> failed".
+/// These take i[:n], display i in the first n enumerations or in all of them:
+/// DIMLY_FAKE_MISSING leaves it out, and the enumeration reports itself incomplete;
+/// DIMLY_FAKE_DEAD fails every call to it, like a monitor with DDC/CI off;
+/// DIMLY_FAKE_STALE fails every call to it after the first, like a handle gone stale.
+pub fn fake_displays() -> Option<(Vec<Display>, bool)> {
     let n: usize = std::env::var("DIMLY_FAKE_DISPLAYS").ok()?.parse().ok()?;
     let var = |name| std::env::var(name).ok().and_then(|v| v.parse().ok());
     let latency = Duration::from_millis(var("DIMLY_FAKE_LATENCY_MS").unwrap_or(0));
     let hang = var("DIMLY_FAKE_HANG").map(|i| i as usize);
     let hang_for = var("DIMLY_FAKE_HANG_MS").map(Duration::from_millis);
+    let enumeration = FAKE_ENUMERATIONS.fetch_add(1, Ordering::Relaxed) + 1;
+    let hit = |name, i: usize| {
+        let Ok(v) = std::env::var(name) else {
+            return false;
+        };
+        let (display, until) = v.split_once(':').unwrap_or((&v, ""));
+        display.parse() == Ok(i) && until.parse().map_or(true, |n: usize| enumeration <= n)
+    };
     FAKE_VALUES.lock().unwrap().resize(n, 50);
-    Some(
-        (0..n)
-            .map(|i| Display {
-                id: format!("fake#{i}"),
-                name: format!("Fake display {}", i + 1),
-                backend: Box::new(Fake {
-                    index: i,
-                    latency,
-                    hang: hang == Some(i),
-                    hang_for,
-                    answered: false,
-                }),
-            })
-            .collect(),
-    )
+    let displays: Vec<Display> = (0..n)
+        .filter(|&i| !hit("DIMLY_FAKE_MISSING", i))
+        .map(|i| Display {
+            id: format!("fake#{i}"),
+            name: format!("Fake display {}", i + 1),
+            backend: Box::new(Fake {
+                index: i,
+                latency,
+                hang: hang == Some(i),
+                hang_for,
+                dead: hit("DIMLY_FAKE_DEAD", i),
+                stale: hit("DIMLY_FAKE_STALE", i),
+                answered: false,
+            }),
+        })
+        .collect();
+    let complete = displays.len() == n;
+    Some((displays, complete))
 }
 
 struct Fake {
@@ -60,13 +76,16 @@ struct Fake {
     latency: Duration,
     hang: bool,
     hang_for: Option<Duration>,
+    dead: bool,
+    stale: bool,
     answered: bool,
 }
 
 impl Fake {
-    fn wait(&mut self) {
+    fn wait(&mut self) -> windows::core::Result<()> {
         std::thread::sleep(self.latency);
-        if self.hang && std::mem::replace(&mut self.answered, true) {
+        let answered = std::mem::replace(&mut self.answered, true);
+        if self.hang && answered {
             match self.hang_for {
                 Some(d) => std::thread::sleep(d),
                 None => loop {
@@ -74,17 +93,22 @@ impl Fake {
                 },
             }
         }
+        if self.dead || (self.stale && answered) {
+            log(&format!("fake {} failed", self.index));
+            return Err(E_FAIL.into());
+        }
+        Ok(())
     }
 }
 
 impl Brightness for Fake {
     fn get(&mut self) -> windows::core::Result<u32> {
-        self.wait();
+        self.wait()?;
         Ok(FAKE_VALUES.lock().unwrap()[self.index])
     }
 
     fn set(&mut self, percent: u32) -> windows::core::Result<()> {
-        self.wait();
+        self.wait()?;
         FAKE_VALUES.lock().unwrap()[self.index] = percent;
         let at = clock().map_or(String::new(), |t| {
             let s = t / 1000 % 86_400;

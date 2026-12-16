@@ -12,8 +12,9 @@ use windows::Win32::System::Variant::{
     VARENUM, VARIANT, VT_ARRAY, VT_BOOL, VT_BSTR, VT_I4, VT_UI1, VT_UI2, VariantClear,
 };
 use windows::Win32::System::Wmi::{
-    IWbemClassObject, IWbemLocator, IWbemServices, WBEM_FLAG_FORWARD_ONLY,
-    WBEM_FLAG_RETURN_IMMEDIATELY, WBEM_FLAG_RETURN_WBEM_COMPLETE, WBEM_INFINITE, WbemLocator,
+    IWbemClassObject, IWbemLocator, IWbemServices, WBEM_E_INVALID_CLASS, WBEM_E_NOT_SUPPORTED,
+    WBEM_FLAG_FORWARD_ONLY, WBEM_FLAG_RETURN_IMMEDIATELY, WBEM_FLAG_RETURN_WBEM_COMPLETE,
+    WBEM_INFINITE, WbemLocator,
 };
 use windows::core::{BSTR, Error, PCWSTR, Result, w};
 
@@ -57,34 +58,42 @@ impl Brightness for Panel {
     }
 }
 
-pub fn enumerate() -> Vec<Display> {
+/// The panels, and whether WMI could be asked: it may not be running yet right after sign-in.
+pub fn enumerate() -> (Vec<Display>, bool) {
     // A scratch thread, so the caller's COM apartment is left untouched.
     let panels = std::thread::scope(|scope| {
         scope
             .spawn(|| unsafe {
-                if CoInitializeEx(None, COINIT_MULTITHREADED).is_err() {
-                    return Vec::new();
-                }
-                let panels = panels().unwrap_or_default();
+                CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
+                let panels = panels();
                 CoUninitialize();
                 panels
             })
             .join()
-            .unwrap_or_default()
+            .unwrap_or_else(|_| Err(E_UNEXPECTED.into()))
     });
-    panels
+    let complete = panels.is_ok();
+    let displays = panels
+        .unwrap_or_default()
         .into_iter()
         .map(|(id, name, panel)| Display {
             id,
             name,
             backend: Box::new(panel),
         })
-        .collect()
+        .collect();
+    (displays, complete)
 }
 
 fn panels() -> Result<Vec<(String, String, Panel)>> {
     let services = connect()?;
-    let brightness = instances(&services, "WmiMonitorBrightness")?;
+    let brightness = match instances(&services, "WmiMonitorBrightness") {
+        // What desktops without a built-in panel report.
+        Err(e) if [WBEM_E_NOT_SUPPORTED.0, WBEM_E_INVALID_CLASS.0].contains(&e.code().0) => {
+            return Ok(Vec::new());
+        }
+        result => result?,
+    };
     if brightness.is_empty() {
         return Ok(Vec::new());
     }
@@ -314,7 +323,7 @@ mod tests {
     #[ignore = "changes the brightness of real hardware"]
     fn wmi_round_trip() {
         let start = Instant::now();
-        let displays = enumerate();
+        let (displays, _) = enumerate();
         println!(
             "enumerate() took {:?}, {} display(s)",
             start.elapsed(),

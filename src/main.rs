@@ -20,6 +20,7 @@ mod worker;
 use config::{Config, DisplayPrefs};
 use slint::{Model, Timer, TimerMode, VecModel};
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::mem::transmute;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -46,6 +47,18 @@ const REOPEN_GUARD: Duration = Duration::from_millis(300);
 const REENUMERATE_DELAY: Duration = Duration::from_millis(1500);
 /// A display whose call has not returned after this long is shown as not ready until it does.
 const HUNG_AFTER: Duration = Duration::from_millis(2500);
+/// Displays are enumerated again after these delays while one is missing or failing, then not until
+/// the next display change, newly failing display or flyout open.
+const RETRY_DELAYS: [Duration; 5] = [
+    Duration::from_secs(2),
+    Duration::from_secs(5),
+    Duration::from_secs(15),
+    Duration::from_secs(30),
+    Duration::from_secs(60),
+];
+/// Opening the flyout enumerates again for a missing or failing display, unless the last
+/// enumeration started this recently.
+const RETRY_ON_OPEN_AFTER: Duration = Duration::from_secs(5);
 /// Posted by a second instance, which then exits, to open the flyout of the running one.
 const WM_OPEN: u32 = WM_APP + 3;
 /// Posted by the mouse hook with the wheel delta in wparam.
@@ -66,11 +79,14 @@ struct Entry {
     value: Option<u32>,
     /// When the user last set this display, which holds the schedule off.
     held_at: Option<i64>,
+    /// Whether its last call failed, after the worker's own retries.
+    failed: bool,
     worker: Worker,
 }
 
 struct App {
     entries: Vec<Entry>,
+    unsent: HashMap<String, u32>,
     config: Config,
     /// The linked slider, which each linked display follows shifted by its offset.
     linked_value: Option<u32>,
@@ -112,6 +128,7 @@ impl App {
     }
 
     fn row(&self, group: &[usize]) -> Row {
+        let dead = |i: usize| self.entries[i].failed && gave_up();
         let value = match group {
             [i] => self.entries[*i].value,
             _ => self.linked_value.or_else(|| {
@@ -128,7 +145,8 @@ impl App {
             }
             .into(),
             value: value.unwrap_or(0) as i32,
-            ready: value.is_some() && group.iter().any(|&i| !self.hung(i)),
+            ready: value.is_some() && group.iter().any(|&i| !self.hung(i) && !dead(i)),
+            failed: group.iter().all(|&i| dead(i)),
         }
     }
 
@@ -139,8 +157,9 @@ impl App {
             }
             #[cfg(feature = "trace")]
             trace::event(&format!(
-                "ready {:?}",
-                model.iter().map(|r| r.ready).collect::<Vec<_>>()
+                "ready {:?} failed {:?}",
+                model.iter().map(|r| r.ready).collect::<Vec<_>>(),
+                model.iter().map(|r| r.failed).collect::<Vec<_>>()
             ));
         }
     }
@@ -166,6 +185,7 @@ impl App {
         let monitor = self.prefs(i).monitor_value(value);
         let e = &mut self.entries[i];
         e.value = Some(value);
+        self.unsent.insert(e.id.clone(), value);
         e.worker.set(monitor);
         self.watch_hung();
     }
@@ -214,6 +234,11 @@ thread_local! {
     static HUNG_CHECK: Timer = Timer::default();
     /// Counts enumerations started; only the latest one's result is used.
     static GENERATION: Cell<u32> = const { Cell::new(0) };
+    /// When the latest enumeration started, and whether it found every display; `None` while it runs.
+    static ENUMERATED_AT: Cell<Option<Instant>> = const { Cell::new(None) };
+    static COMPLETE: Cell<Option<bool>> = const { Cell::new(None) };
+    /// Retries since the last trigger; past the number of delays, they have run out.
+    static RETRIES: Cell<usize> = const { Cell::new(0) };
     #[cfg(feature = "trace")]
     static CYCLES_LEFT: Cell<u32> = const { Cell::new(0) };
 }
@@ -228,7 +253,7 @@ fn open_flyout() {
     }
     osd::close();
     let anchor = TRAY.with_borrow(|t| t.as_ref().and_then(Tray::icon_rect));
-    let (rows, step) = with_app(|a| {
+    let (rows, step, stuck) = with_app(|a| {
         for e in &a.entries {
             e.worker.refresh();
         }
@@ -236,7 +261,8 @@ fn open_flyout() {
         let rows = Rc::new(VecModel::from_iter(a.groups.iter().map(|g| a.row(g))));
         a.rows = Some(rows.clone());
         a.watch_hung();
-        (rows, a.config.step)
+        let stuck = COMPLETE.get() == Some(false) || rows.iter().any(|r| !r.ready);
+        (rows, a.config.step, stuck)
     });
     flyout::show(
         rows,
@@ -261,6 +287,17 @@ fn open_flyout() {
             }),
         },
     );
+    // A display missing or not answering gets another chance when the user looks for it.
+    let recent = ENUMERATED_AT
+        .get()
+        .is_some_and(|t| t.elapsed() < RETRY_ON_OPEN_AFTER);
+    if stuck
+        && COMPLETE.get().is_some()
+        && !recent
+        && let Some(hwnd) = TRAY.with_borrow(|t| t.as_ref().map(Tray::hwnd))
+    {
+        reenumerate(hwnd);
+    }
 }
 
 fn open_settings() {
@@ -320,7 +357,7 @@ fn open_settings() {
     );
 }
 
-fn on_brightness(key: usize, monitor: isize) {
+fn on_brightness(hwnd: HWND, key: usize, monitor: isize) {
     with_app(|a| {
         let Some(i) = a.entries.iter().position(|e| e.key == key) else {
             #[cfg(feature = "trace")]
@@ -330,12 +367,33 @@ fn on_brightness(key: usize, monitor: isize) {
         #[cfg(feature = "trace")]
         trace::event(&format!("brightness key {key} {monitor}"));
         let prefs = a.prefs(i);
-        // The slider value is kept unless the monitor reports a level it would not produce.
-        if monitor >= 0
-            && a.entries[i].value.map(|v| prefs.monitor_value(v)) != Some(monitor as u32)
+        let slider = prefs.slider_value(monitor.max(0) as u32);
+        let sent = a.entries[i].value.map(|v| prefs.monitor_value(v));
+        let unsent = a.unsent.get(&a.entries[i].id).copied();
+        let requested = unsent.map(|v| prefs.monitor_value(v));
+        let e = &mut a.entries[i];
+        if monitor < 0 {
+            // A display that was answering starts the retries over; one still failing continues them.
+            if !std::mem::replace(&mut e.failed, true) {
+                RETRIES.set(0);
+            }
+            retry(hwnd);
+        } else if let Some(v) = unsent
+            && requested != Some(monitor as u32)
         {
-            a.entries[i].value = Some(prefs.slider_value(monitor as u32));
-            a.linked_value = None;
+            // The value set was lost, as when its handle went stale or was replaced by a rebuild:
+            // sent again, unless a newer call is still to report.
+            if e.worker.busy_for().is_none() {
+                a.set(i, v);
+            }
+        } else {
+            e.failed = false;
+            a.unsent.remove(&e.id);
+            // The slider value is kept unless the monitor reports a level it would not produce.
+            if sent != Some(monitor as u32) {
+                e.value = Some(slider);
+                a.linked_value = None;
+            }
         }
         a.update_rows();
         a.watch_hung();
@@ -375,17 +433,19 @@ fn show_osd() {
     }
 }
 
-fn enumerate() -> Vec<display::Display> {
+/// The displays, and whether they are all there: false when a monitor Windows shows could not be
+/// opened yet, as right after sign-in or a display change.
+fn enumerate() -> (Vec<display::Display>, bool) {
     #[cfg(feature = "trace")]
     if let Some(fake) = trace::fake_displays() {
         return fake;
     }
-    let mut displays: Vec<_> = ddc::enumerate()
-        .into_iter()
-        .chain(wmi::enumerate())
-        .collect();
+    let (mut displays, ddc_complete, internal) = ddc::enumerate();
+    let (panels, wmi_complete) = wmi::enumerate();
+    let complete = ddc_complete && wmi_complete && panels.len() >= internal;
+    displays.extend(panels);
     display::unique_ids(&mut displays);
-    displays
+    (displays, complete)
 }
 
 /// One entry per display, with a new worker and key; slider values and holds are kept by id from
@@ -400,6 +460,7 @@ fn entries(displays: Vec<display::Display>, hwnd: HWND, old: &[Entry]) -> Vec<En
                 key,
                 value: old.and_then(|e| e.value),
                 held_at: old.and_then(|e| e.held_at),
+                failed: old.is_some_and(|e| e.failed),
                 id: d.id,
                 detected: d.name,
                 worker: Worker::spawn(key, d.backend, hwnd),
@@ -410,38 +471,86 @@ fn entries(displays: Vec<display::Display>, hwnd: HWND, old: &[Entry]) -> Vec<En
 
 /// Enumerates on another thread: opening DDC handles can be slow.
 fn reenumerate(hwnd: HWND) {
+    REENUMERATE.with(Timer::stop);
     let generation = GENERATION.get() + 1;
     GENERATION.set(generation);
+    ENUMERATED_AT.set(Some(Instant::now()));
+    COMPLETE.set(None);
     #[cfg(feature = "trace")]
     trace::event(&format!("enumerate {generation}"));
     let hwnd = hwnd.0 as isize;
     std::thread::spawn(move || {
-        let displays = enumerate();
+        let (displays, complete) = enumerate();
         let _ = slint::invoke_from_event_loop(move || {
             if generation == GENERATION.get() {
-                rebuild(displays, HWND(hwnd as _));
+                rebuild(displays, complete, HWND(hwnd as _));
             }
         });
     });
 }
 
-fn rebuild(displays: Vec<display::Display>, hwnd: HWND) {
-    // Its rows refer to entries by index.
-    flyout::close();
+fn rebuild(displays: Vec<display::Display>, complete: bool, hwnd: HWND) {
+    COMPLETE.set(Some(complete));
     with_app(|a| {
+        let old_groups = std::mem::take(&mut a.groups);
         let old = std::mem::take(&mut a.entries);
         a.entries = entries(displays, hwnd, &old);
-        // The fade refers to entries by index too.
+        for i in 0..a.entries.len() {
+            if let Some(&v) = a.unsent.get(&a.entries[i].id) {
+                a.set(i, v);
+            }
+        }
+        if let Some(rows) = &a.rows {
+            a.groups = a.groups();
+            let same_rows = a.groups.len() == old_groups.len()
+                && a.groups.iter().zip(&old_groups).all(|(new, previous)| {
+                    new.iter()
+                        .map(|&i| &a.entries[i].id)
+                        .eq(previous.iter().map(|&i| &old[i].id))
+                });
+            if same_rows {
+                a.update_rows();
+            } else {
+                rows.set_vec(a.groups.iter().map(|g| a.row(g)).collect::<Vec<_>>());
+            }
+        }
+        a.watch_hung();
         a.schedule_changed();
         #[cfg(feature = "trace")]
         trace::event(&format!(
-            "rebuild {:?}",
+            "rebuild complete={complete} flyout={} {:?}",
+            a.rows.is_some(),
             a.entries
                 .iter()
-                .map(|e| (e.key, e.id.as_str(), e.value))
+                .map(|e| (e.key, e.id.as_str(), e.value, e.failed))
                 .collect::<Vec<_>>()
         ));
     });
+    if !complete {
+        retry(hwnd);
+    }
+}
+
+/// Enumerates again after the next delay, unless an enumeration is already due or running.
+fn retry(hwnd: HWND) {
+    let n = RETRIES.get();
+    if gave_up() || COMPLETE.get().is_none() || REENUMERATE.with(Timer::running) {
+        return;
+    }
+    RETRIES.set(n + 1);
+    if let Some(&delay) = RETRY_DELAYS.get(n) {
+        #[cfg(feature = "trace")]
+        trace::event(&format!("retry {} in {delay:?}", n + 1));
+        REENUMERATE.with(|t| t.start(TimerMode::SingleShot, delay, move || reenumerate(hwnd)));
+    } else {
+        #[cfg(feature = "trace")]
+        trace::event("retries exhausted");
+    }
+}
+
+/// Whether the retries have run out, after which failing displays are shown as such.
+fn gave_up() -> bool {
+    RETRIES.get() > RETRY_DELAYS.len()
 }
 
 /// Runs `f` from Slint's event loop, which windows must be created from.
@@ -569,7 +678,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
             WM_MOUSEMOVE => ensure_hook(),
             _ => {}
         },
-        WM_BRIGHTNESS => on_brightness(wp.0, lp.0),
+        WM_BRIGHTNESS => on_brightness(hwnd, wp.0, lp.0),
         WM_OPEN => defer(open_flyout),
         WM_WHEEL => scroll(wp.0 as u16 as i16 as i32 / WHEEL_DELTA as i32),
         // Both deferred: they can arrive while the app is borrowed.
@@ -598,6 +707,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
         WM_DISPLAYCHANGE | WM_DEVICECHANGE | WM_POWERBROADCAST if hotplug::changed(msg, wp, lp) => {
             #[cfg(feature = "trace")]
             trace::event(&format!("display change {msg:#x}"));
+            RETRIES.set(0);
             let reenumerate = move || reenumerate(hwnd);
             REENUMERATE.with(|t| t.start(TimerMode::SingleShot, REENUMERATE_DELAY, reenumerate));
         }
@@ -687,13 +797,17 @@ fn main() {
         theme_menu(hwnd);
         hotplug::register(hwnd);
 
-        let entries = entries(enumerate(), hwnd, &[]);
+        ENUMERATED_AT.set(Some(Instant::now()));
+        let (displays, complete) = enumerate();
+        COMPLETE.set(Some(complete));
+        let entries = entries(displays, hwnd, &[]);
         let config = Config::load();
         hotkeys::init(hwnd);
         hotkeys::register(&config.hotkeys);
         TRAY.set(Some(Tray::new(hwnd)));
         APP.set(Some(App {
             entries,
+            unsent: HashMap::new(),
             config,
             linked_value: None,
             rows: None,
@@ -726,6 +840,11 @@ fn main() {
         // Slint's loop also dispatches the tray window's messages, and idles without polling.
         ui::init();
         with_app(App::reschedule);
+        #[cfg(feature = "trace")]
+        trace::event(&format!("startup complete={complete}"));
+        if !complete {
+            retry(hwnd);
+        }
         #[cfg(feature = "trace")]
         trace::hooks(hwnd);
         #[cfg(feature = "trace")]

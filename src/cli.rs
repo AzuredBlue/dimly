@@ -27,8 +27,8 @@ pub struct Command {
 /// A command waiting for the first reads, applied to each row once its value is known.
 pub struct Pending {
     command: Command,
-    /// The keys of the displays it has been applied to.
-    done: Vec<usize>,
+    /// The ids of the displays it has been applied to, which outlast enumerating them again.
+    done: Vec<String>,
 }
 
 /// Parses the arguments after the executable's name.
@@ -127,7 +127,7 @@ impl App {
         for group in groups {
             if group
                 .iter()
-                .all(|&i| pending.done.contains(&self.entries[i].key))
+                .all(|&i| pending.done.contains(&self.entries[i].id))
             {
                 continue;
             }
@@ -143,7 +143,7 @@ impl App {
             };
             pending
                 .done
-                .extend(group.iter().map(|&i| self.entries[i].key));
+                .extend(group.iter().map(|&i| self.entries[i].id.clone()));
             self.set_manual(&group, value.clamp(0, 100) as u32);
         }
         if waiting {

@@ -43,11 +43,10 @@ impl Worker {
                 };
                 let mut p = s.0.lock().unwrap();
                 p.busy_since = (p.set.is_some() || p.refresh).then(Instant::now);
-                // A read that finished after a newer set was queued is stale.
-                if set.is_none() && p.set.is_some() {
+                // A reply that finished after a newer set was queued is stale.
+                if p.set.is_some() {
                     continue;
                 }
-                drop(p);
                 let value = result.map_or(-1, |v| v as isize);
                 unsafe {
                     let _ = PostMessageW(
