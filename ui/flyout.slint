@@ -4,6 +4,7 @@ export struct Row {
     name: string,
     value: int,
     ready: bool,
+    failed: bool,
 }
 
 export component Icon inherits Text {
@@ -83,12 +84,23 @@ export component Flyout inherits Window {
                                 maximum: 100;
                                 value: row.value;
                                 enabled: row.ready;
+                                visible: !row.failed;
                                 changed(v) => { root.set-brightness(i, round(v)); }
+                            }
+                            if row.failed: Text {
+                                width: 100%;
+                                height: 100%;
+                                text: "Not responding. Turn on DDC/CI in the monitor's menu.";
+                                font-size: 12px;
+                                color: root.secondary;
+                                wrap: word-wrap;
+                                vertical-alignment: center;
                             }
                         }
                         Text {
                             text: row.ready ? round(s.value) : "–";
-                            width: 28px;
+                            width: row.failed ? 0 : 28px;
+                            visible: !row.failed;
                             horizontal-alignment: right;
                             vertical-alignment: center;
                         }

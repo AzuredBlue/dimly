@@ -66,9 +66,10 @@ impl Drop for Monitor {
     }
 }
 
-pub fn enumerate() -> Vec<Display> {
+/// The displays, and whether every monitor Windows shows got one.
+pub fn enumerate() -> (Vec<Display>, bool, usize) {
     let mut hmonitors: Vec<HMONITOR> = Vec::new();
-    let _ = unsafe {
+    let enumerated = unsafe {
         EnumDisplayMonitors(
             None,
             None,
@@ -78,15 +79,21 @@ pub fn enumerate() -> Vec<Display> {
     };
 
     let paths = active_paths();
+    let (paths, paths_complete) = paths.unwrap_or_default();
+    let mut complete = enumerated.as_bool() && paths_complete;
     let mut displays = Vec::new();
+    let mut gdis = Vec::new();
     for hmonitor in hmonitors {
         let gdi = gdi_device_name(hmonitor).unwrap_or_default();
+        gdis.push(gdi.clone());
         let matching: Vec<&Path> = paths.iter().filter(|p| p.gdi_device == gdi).collect();
         // Internal panels are controlled through WMI; in clone mode they share an HMONITOR.
         if !matching.is_empty() && matching.iter().all(|p| p.internal) {
             continue;
         }
         let physical = physical_monitors(hmonitor);
+        let external = matching.iter().filter(|p| !p.internal).count();
+        complete &= physical.len() >= external.max(1);
         // In clone mode the EDID names can't be matched to physical monitors.
         let path = match (&matching[..], physical.len()) {
             ([p], 1) => Some(*p),
@@ -115,7 +122,11 @@ pub fn enumerate() -> Vec<Display> {
             });
         }
     }
-    displays
+    complete &= paths
+        .iter()
+        .all(|p| p.internal || gdis.contains(&p.gdi_device));
+    let internal = paths.iter().filter(|p| p.internal).count();
+    (displays, complete, internal)
 }
 
 unsafe extern "system" fn collect(hmonitor: HMONITOR, _: HDC, _: *mut RECT, data: LPARAM) -> BOOL {
@@ -151,13 +162,13 @@ struct Path {
     internal: bool,
 }
 
-fn active_paths() -> Vec<Path> {
+fn active_paths() -> Option<(Vec<Path>, bool)> {
     let (mut path_count, mut mode_count) = (0, 0);
     let sizes = unsafe {
         GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut path_count, &mut mode_count)
     };
     if sizes.is_err() {
-        return Vec::new();
+        return None;
     }
     let mut paths = vec![DISPLAYCONFIG_PATH_INFO::default(); path_count as usize];
     let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); mode_count as usize];
@@ -172,11 +183,12 @@ fn active_paths() -> Vec<Path> {
         )
     };
     if query.is_err() {
-        return Vec::new();
+        return None;
     }
     paths.truncate(path_count as usize);
 
-    paths
+    let mut complete = true;
+    let paths = paths
         .iter()
         .filter_map(|path| {
             let mut source = DISPLAYCONFIG_SOURCE_DEVICE_NAME {
@@ -199,6 +211,7 @@ fn active_paths() -> Vec<Path> {
                 DisplayConfigGetDeviceInfo((&raw mut source).cast()) != 0
                     || DisplayConfigGetDeviceInfo((&raw mut target).cast()) != 0
             };
+            complete &= !failed;
             let internal = matches!(
                 path.targetInfo.outputTechnology,
                 DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL
@@ -226,7 +239,8 @@ fn active_paths() -> Vec<Path> {
                 internal,
             })
         })
-        .collect()
+        .collect();
+    Some((paths, complete))
 }
 
 fn header<T>(
@@ -261,7 +275,7 @@ mod tests {
     #[test]
     #[ignore = "changes the brightness of real monitors"]
     fn round_trip() {
-        let displays = timed("enumerate", super::enumerate);
+        let (displays, ..) = timed("enumerate", super::enumerate);
         assert!(!displays.is_empty());
         for mut display in displays {
             println!("{}", display.name);
