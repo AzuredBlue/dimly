@@ -6,14 +6,20 @@
 //! DIMLY_ICON_SNAPSHOT=<file.bmp> saves the drawn tray icon, with its alpha channel.
 //! DIMLY_SCROLL=<notches> steps every row by that many wheel notches once the first values are read.
 //! DIMLY_OSD_SNAPSHOT=<file.bmp> saves the first OSD frame.
+//! DIMLY_CLOCK=HH:MM gives the schedule a fake clock starting then; DIMLY_CLOCK_SCALE=N runs it
+//! N times as fast. DIMLY_MANUAL=HH:MM=value sets the first flyout row as the user would.
+//! DIMLY_JUMP=HH:MM=HH:MM changes the fake clock at the first time, like a change of system time.
 use crate::display::{Brightness, Display};
 use crate::flyout;
 use crate::ui::{Flyout, Osd};
 use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, Timer, Weak};
 use std::io::Write;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_TIMECHANGE};
 
 const CYCLE_INTERVAL: Duration = Duration::from_millis(1000);
 const CYCLE_OPEN: Duration = Duration::from_millis(300);
@@ -80,7 +86,11 @@ impl Brightness for Fake {
     fn set(&mut self, percent: u32) -> windows::core::Result<()> {
         self.wait();
         FAKE_VALUES.lock().unwrap()[self.index] = percent;
-        log(&format!("fake {} set {percent}", self.index));
+        let at = clock().map_or(String::new(), |t| {
+            let s = t / 1000 % 86_400;
+            format!(" at {:02}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
+        });
+        log(&format!("fake {} set {percent}{at}", self.index));
         Ok(())
     }
 }
@@ -94,6 +104,70 @@ pub fn event(event: &str) {
             "{event} @{}",
             time.unwrap_or_default().as_millis()
         ));
+    }
+}
+
+fn parse_time(s: &str) -> Option<i64> {
+    let (h, m) = s.split_once(':')?;
+    Some((h.parse::<i64>().ok()? * 60 + m.parse::<i64>().ok()?) * 60_000)
+}
+
+/// Added to the scaled time since the first reading; moved by DIMLY_JUMP.
+static CLOCK_BASE: AtomicI64 = AtomicI64::new(0);
+
+/// The fake local time in milliseconds, if DIMLY_CLOCK is set.
+pub fn clock() -> Option<i64> {
+    static START: OnceLock<Option<Instant>> = OnceLock::new();
+    let start = (*START.get_or_init(|| {
+        let time = parse_time(&std::env::var("DIMLY_CLOCK").ok()?)?;
+        // Any day works; this leaves room for the days before it.
+        CLOCK_BASE.store(100 * 86_400_000 + time, Ordering::Relaxed);
+        Some(Instant::now())
+    }))?;
+    Some(CLOCK_BASE.load(Ordering::Relaxed) + start.elapsed().as_millis() as i64 * clock_scale())
+}
+
+pub fn clock_scale() -> i64 {
+    std::env::var("DIMLY_CLOCK_SCALE")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .filter(|&s| s > 0)
+        .unwrap_or(1)
+}
+
+/// Runs DIMLY_MANUAL and DIMLY_JUMP at their fake times.
+pub fn hooks(hwnd: HWND) {
+    let at = |name| {
+        let var = std::env::var(name).ok()?;
+        let (time, arg) = var.split_once('=')?;
+        let wait = (parse_time(time)? - clock()? % 86_400_000).rem_euclid(86_400_000);
+        Some((
+            Duration::from_millis((wait / clock_scale()) as u64),
+            arg.to_string(),
+        ))
+    };
+    if let Some((wait, value)) = at("DIMLY_MANUAL")
+        && let Ok(value) = value.parse()
+    {
+        Timer::single_shot(wait, move || {
+            log(&format!("manual {value}"));
+            crate::with_app(|a| {
+                let groups = a.groups();
+                a.set_manual(&groups[0], value);
+            });
+        });
+    }
+    if let Some((wait, to)) = at("DIMLY_JUMP")
+        && let Some(to) = parse_time(&to)
+    {
+        let hwnd = hwnd.0 as isize;
+        Timer::single_shot(wait, move || {
+            log("clock jump");
+            let now = clock().unwrap_or(0);
+            CLOCK_BASE.fetch_add(to - now % 86_400_000, Ordering::Relaxed);
+            let hwnd = Some(HWND(hwnd as _));
+            let _ = unsafe { PostMessageW(hwnd, WM_TIMECHANGE, WPARAM(0), LPARAM(0)) };
+        });
     }
 }
 

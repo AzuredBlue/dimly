@@ -31,6 +31,7 @@ pub fn show(
     ui.on_autostart_toggled(config::set_autostart);
     ui.on_linked_toggled(on_linked);
     ui.on_display_changed(move |i, d| on_display(i as usize, d));
+    crate::schedule::bind(&ui);
     ui.window().on_close_requested(|| {
         if let Some(ui) = OPEN.take() {
             slint::Timer::single_shot(Duration::ZERO, move || drop(ui));

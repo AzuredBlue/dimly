@@ -12,6 +12,38 @@ pub struct Config {
     /// Brightness change per mouse wheel notch.
     pub step: u32,
     pub displays: Vec<DisplayPrefs>,
+    pub schedule_on: bool,
+    /// Minutes a fade takes to reach its point's time; one of `TRANSITIONS`.
+    pub transition: u32,
+    /// Sorted by time.
+    pub schedule: Vec<Point>,
+}
+
+pub const TRANSITIONS: [u32; 5] = [0, 5, 15, 30, 60];
+
+pub struct Point {
+    /// Minutes after midnight, in half-hour steps.
+    pub time: u32,
+    /// Brightness by display id; "*" is the linked slider.
+    pub values: Vec<(String, u32)>,
+}
+
+impl Point {
+    /// The value for a display, falling back for one that has none of its own.
+    pub fn value(&self, id: &str) -> u32 {
+        let find = |id: &str| self.values.iter().find(|v| v.0 == id);
+        find(id)
+            .or_else(|| find("*"))
+            .or(self.values.first())
+            .map_or(50, |v| v.1)
+    }
+
+    pub fn set(&mut self, id: &str, value: u32) {
+        match self.values.iter_mut().find(|v| v.0 == id) {
+            Some(v) => v.1 = value,
+            None => self.values.push((id.into(), value)),
+        }
+    }
 }
 
 pub struct DisplayPrefs {
@@ -52,6 +84,7 @@ impl Config {
     pub fn load() -> Self {
         let mut config = Self {
             step: 2,
+            transition: 30,
             ..Self::default()
         };
         let Ok(text) = std::fs::read_to_string(path()) else {
@@ -63,6 +96,23 @@ impl Config {
                 (Some("linked"), Some(value), _) => config.linked = value == "1",
                 (Some("step"), Some(value), _) => {
                     config.step = value.parse().map_or(config.step, |v: u32| v.clamp(1, 25))
+                }
+                (Some("schedule_on"), Some(value), _) => config.schedule_on = value == "1",
+                (Some("transition"), Some(value), _) => {
+                    if let Some(&t) = TRANSITIONS.iter().find(|t| t.to_string() == value) {
+                        config.transition = t;
+                    }
+                }
+                (Some("schedule"), Some(time), Some(id)) => {
+                    let time = time
+                        .split_once(':')
+                        .and_then(|(h, m)| Some((h.parse::<u32>().ok()?, m.parse::<u32>().ok()?)));
+                    let value = fields.next().and_then(|v| v.parse::<u32>().ok());
+                    if let (Some((h @ ..24, m @ ..60)), Some(value)) = (time, value) {
+                        config
+                            .point_at((h * 60 + m) / 30 * 30)
+                            .set(id, value.min(100));
+                    }
                 }
                 (Some("display"), Some(id), Some(hidden)) => {
                     let name = fields.next().unwrap_or_default().into();
@@ -82,11 +132,35 @@ impl Config {
                 _ => {}
             }
         }
+        config.schedule.sort_by_key(|p| p.time);
         config
     }
 
+    fn point_at(&mut self, time: u32) -> &mut Point {
+        let i = match self.schedule.iter().position(|p| p.time == time) {
+            Some(i) => i,
+            None => {
+                self.schedule.push(Point {
+                    time,
+                    values: Vec::new(),
+                });
+                self.schedule.len() - 1
+            }
+        };
+        &mut self.schedule[i]
+    }
+
     pub fn save(&self) {
-        let mut text = format!("linked\t{}\nstep\t{}\n", self.linked as u8, self.step);
+        let mut text = format!(
+            "linked\t{}\nstep\t{}\nschedule_on\t{}\ntransition\t{}\n",
+            self.linked as u8, self.step, self.schedule_on as u8, self.transition
+        );
+        for p in &self.schedule {
+            for (id, value) in &p.values {
+                let (h, m) = (p.time / 60, p.time % 60);
+                text += &format!("schedule\t{h:02}:{m:02}\t{id}\t{value}\n");
+            }
+        }
         for d in &self.displays {
             if !d.hidden && d.name.is_empty() && (d.offset, d.min, d.max) == (0, 0, 100) {
                 continue;

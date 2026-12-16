@@ -6,6 +6,7 @@ mod display;
 mod flyout;
 mod hotplug;
 mod osd;
+mod schedule;
 mod settings;
 #[cfg(feature = "trace")]
 mod trace;
@@ -61,6 +62,8 @@ struct Entry {
     detected: String,
     /// Slider value; `None` until the monitor has been read.
     value: Option<u32>,
+    /// When the user last set this display, which holds the schedule off.
+    held_at: Option<i64>,
     worker: Worker,
 }
 
@@ -73,6 +76,7 @@ struct App {
     rows: Option<Rc<VecModel<Row>>>,
     groups: Vec<Vec<usize>>,
     closed_at: Option<Instant>,
+    schedule: schedule::Scheduler,
 }
 
 impl App {
@@ -238,7 +242,7 @@ fn open_flyout() {
             set: Box::new(|row, v| {
                 with_app(|a| {
                     let group = a.groups[row].clone();
-                    a.set_group(&group, v);
+                    a.set_manual(&group, v);
                 })
             }),
             settings: Box::new(open_settings),
@@ -288,6 +292,7 @@ fn open_settings() {
                 a.config.linked = linked;
                 a.linked_value = None;
                 a.config.save();
+                a.schedule_changed();
             })
         },
         // By id: the displays may have been enumerated again since the window opened.
@@ -305,6 +310,7 @@ fn open_settings() {
                 if moved && let Some(i) = a.entries.iter().position(|e| &e.id == id) {
                     a.reapply(i);
                 }
+                a.schedule_changed();
             })
         },
     );
@@ -340,7 +346,7 @@ fn scroll(notches: i32) {
             let row = a.row(group);
             if row.ready {
                 let value = row.value + notches * a.config.step as i32;
-                a.set_group(group, value.clamp(0, 100) as u32);
+                a.set_manual(group, value.clamp(0, 100) as u32);
             }
         }
         if let Some(model) = &a.rows {
@@ -377,15 +383,18 @@ fn enumerate() -> Vec<display::Display> {
     displays
 }
 
-/// One entry per display, with a new worker and key; slider values are kept by id from `old`.
+/// One entry per display, with a new worker and key; slider values and holds are kept by id from
+/// `old`.
 fn entries(displays: Vec<display::Display>, hwnd: HWND, old: &[Entry]) -> Vec<Entry> {
     displays
         .into_iter()
         .map(|d| {
             let key = NEXT_KEY.replace(NEXT_KEY.get() + 1);
+            let old = old.iter().find(|e| e.id == d.id);
             Entry {
                 key,
-                value: old.iter().find(|e| e.id == d.id).and_then(|e| e.value),
+                value: old.and_then(|e| e.value),
+                held_at: old.and_then(|e| e.held_at),
                 id: d.id,
                 detected: d.name,
                 worker: Worker::spawn(key, d.backend, hwnd),
@@ -417,6 +426,8 @@ fn rebuild(displays: Vec<display::Display>, hwnd: HWND) {
     with_app(|a| {
         let old = std::mem::take(&mut a.entries);
         a.entries = entries(displays, hwnd, &old);
+        // The fade refers to entries by index too.
+        a.schedule_changed();
         #[cfg(feature = "trace")]
         trace::event(&format!(
             "rebuild {:?}",
@@ -574,6 +585,8 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
             let reenumerate = move || reenumerate(hwnd);
             REENUMERATE.with(|t| t.start(TimerMode::SingleShot, REENUMERATE_DELAY, reenumerate));
         }
+        // Deferred: it can arrive while the app is borrowed.
+        WM_TIMECHANGE => defer(|| with_app(App::reschedule)),
         WM_SETTINGCHANGE if tray::is_theme_change(lp) => {
             theme_menu(hwnd);
             TRAY.with_borrow(|t| t.iter().for_each(Tray::refresh));
@@ -657,6 +670,7 @@ fn main() {
             rows: None,
             groups: Vec::new(),
             closed_at: None,
+            schedule: Default::default(),
         }));
         #[cfg(feature = "trace")]
         if let Some(v) = std::env::var("DIMLY_SET").ok().and_then(|v| v.parse().ok()) {
@@ -678,6 +692,9 @@ fn main() {
 
         // Slint's loop also dispatches the tray window's messages, and idles without polling.
         ui::init();
+        with_app(App::reschedule);
+        #[cfg(feature = "trace")]
+        trace::hooks(hwnd);
         #[cfg(feature = "trace")]
         if let Some(notches) = trace::scroll() {
             // Runs once the first reads have reported, so every shown row is ready.

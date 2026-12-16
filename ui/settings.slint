@@ -1,4 +1,4 @@
-import { Switch, LineEdit, Slider, SpinBox, ScrollView, Palette } from "std-widgets.slint";
+import { Switch, LineEdit, Slider, SpinBox, ScrollView, Palette, ComboBox, Button } from "std-widgets.slint";
 
 export struct DisplaySettings {
     detected: string,
@@ -7,6 +7,17 @@ export struct DisplaySettings {
     offset: int,
     min: int,
     max: int,
+}
+
+export struct ScheduleSlider {
+    name: string,
+    value: int,
+}
+
+export struct ScheduleTime {
+    /// Half hours after midnight.
+    time: int,
+    sliders: [ScheduleSlider],
 }
 
 global Theme {
@@ -285,6 +296,75 @@ component Heading inherits Text {
     font-weight: 600;
 }
 
+component ScheduleCard inherits Card {
+    in property <ScheduleTime> point;
+    in property <[string]> times;
+    callback time-selected(int);
+    callback value-set(int, int);
+    callback removed();
+
+    HorizontalLayout {
+        padding: 16px;
+        padding-right: 8px;
+        spacing: 16px;
+        VerticalLayout {
+            alignment: center;
+            ComboBox {
+                width: 120px;
+                model: root.times;
+                current-index: root.point.time;
+                selected => { root.time-selected(self.current-index); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 8px;
+            for s[i] in root.point.sliders: HorizontalLayout {
+                spacing: 12px;
+                if s.name != "": Text {
+                    text: s.name;
+                    width: 100px;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+                slider := Slider {
+                    minimum: 0;
+                    maximum: 100;
+                    value: s.value;
+                    released(v) => { root.value-set(i, round(v)); }
+                }
+                Text {
+                    text: round(slider.value) + "%";
+                    width: 36px;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            remove := TouchArea {
+                width: 32px;
+                height: 32px;
+                accessible-role: button;
+                accessible-label: "Remove time";
+                accessible-action-default => { root.removed(); }
+                clicked => { root.removed(); }
+                Rectangle {
+                    border-radius: 4px;
+                    background: remove.pressed ? (Theme.dark ? #ffffff0a : #00000008) : remove.has-hover ? (Theme.dark ? #ffffff0f : #0000000a) : transparent;
+                }
+                Text {
+                    text: "\u{E74D}";
+                    font-family: "Segoe Fluent Icons";
+                    font-size: 16px;
+                }
+            }
+        }
+    }
+}
+
 export component SettingsWindow inherits Window {
     in-out property <bool> autostart;
     in-out property <bool> linked;
@@ -294,6 +374,16 @@ export component SettingsWindow inherits Window {
     callback linked-toggled(bool);
     callback step-changed(int);
     callback display-changed(int, DisplaySettings);
+    in-out property <bool> schedule-on;
+    in-out property <int> transition;
+    in property <[string]> times;
+    in property <[ScheduleTime]> schedule;
+    callback schedule-toggled(bool);
+    callback transition-selected(int);
+    callback time-added();
+    callback time-removed(int);
+    callback time-selected(int, int);
+    callback value-set(int, int, int);
     title: "Dimly settings";
     width: 560px;
     height: min(content.preferred-height, 760px);
@@ -366,6 +456,52 @@ export component SettingsWindow inherits Window {
                 Setting {
                     icon: "\u{E7F4}";
                     title: "No controllable displays were found";
+                }
+            }
+            Rectangle { height: 20px; }
+            Heading { text: "Schedule"; }
+            Rectangle { height: 4px; }
+            Card {
+                Setting {
+                    icon: "\u{E823}";
+                    title: "Use schedule";
+                    description: "Change brightness at set times of day";
+                    Switch {
+                        checked <=> root.schedule-on;
+                        toggled => { root.schedule-toggled(self.checked); }
+                    }
+                }
+            }
+            for p[i] in root.schedule: ScheduleCard {
+                point: p;
+                times: root.times;
+                time-selected(t) => { root.time-selected(i, t); }
+                value-set(s, v) => { root.value-set(i, s, v); }
+                removed => { root.time-removed(i); }
+            }
+            HorizontalLayout {
+                alignment: start;
+                padding-top: 4px;
+                padding-bottom: 4px;
+                Button {
+                    text: "Add time";
+                    clicked => { root.time-added(); }
+                }
+            }
+            Card {
+                Setting {
+                    icon: "\u{E916}";
+                    title: "Transition";
+                    description: "How long before each time the change begins";
+                    VerticalLayout {
+                        alignment: center;
+                        ComboBox {
+                            width: 130px;
+                            model: ["Instant", "5 minutes", "15 minutes", "30 minutes", "60 minutes"];
+                            current-index <=> root.transition;
+                            selected => { root.transition-selected(self.current-index); }
+                        }
+                    }
                 }
             }
         }
