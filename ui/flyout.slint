@@ -22,12 +22,12 @@ export component Flyout inherits Window {
     property <bool> dark: Palette.color-scheme == ColorScheme.dark;
     property <color> secondary: dark ? #ffffffc8 : #000000a0;
     // Fixed so the size is known before the window exists and it can be created in place.
-    property <length> pad: 20px;
-    property <length> gap: 16px;
-    property <length> row-height: 56px;
-    property <length> footer-height: 48px;
+    property <length> pad: 16px;
+    property <length> gap: 10px;
+    property <length> row-height: 46px;
+    property <length> footer-height: 40px;
     property <int> row-count: max(rows.length, 1);
-    out property <length> flyout-width: 360px;
+    out property <length> flyout-width: 320px;
     out property <length> flyout-height: 2 * pad + row-count * row-height + (row-count - 1) * gap + footer-height;
     no-frame: true;
     title: "Dimly";
@@ -65,7 +65,6 @@ export component Flyout inherits Window {
                     }
                     HorizontalLayout {
                         spacing: 12px;
-                        Icon { text: "\u{E706}"; width: 20px; }
                         TouchArea {
                             enabled: row.ready;
                             horizontal-stretch: 1;

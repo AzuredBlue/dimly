@@ -2,6 +2,7 @@ use crate::ui::{Osd, Row};
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use slint::{ComponentHandle, ModelRc, PhysicalPosition, Timer, TimerMode, VecModel};
 use std::cell::RefCell;
+use std::rc::Rc;
 use std::time::Duration;
 use windows::Win32::Foundation::{COLORREF, RECT};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -15,15 +16,15 @@ const TIMEOUT: Duration = Duration::from_millis(1500);
 const MARGIN: f32 = 48.0;
 
 thread_local! {
-    static OPEN: RefCell<Option<(Osd, Timer)>> = const { RefCell::new(None) };
+    static OPEN: RefCell<Option<(Osd, Timer, Rc<Timer>)>> = const { RefCell::new(None) };
 }
 
 /// Shows the rows near the bottom of the screen for a moment, without taking focus or clicks.
 /// `anchor` selects the monitor.
-pub fn show(rows: Vec<Row>, anchor: Option<RECT>) {
+pub fn show(rows: Vec<Row>, anchor: Option<RECT>, bottom_right: bool) {
     let rows = ModelRc::new(VecModel::from(rows));
     let updated = OPEN.with_borrow(|open| {
-        let Some((ui, timer)) = open else {
+        let Some((ui, timer, _)) = open else {
             return false;
         };
         ui.set_rows(rows.clone());
@@ -37,7 +38,7 @@ pub fn show(rows: Vec<Row>, anchor: Option<RECT>) {
     }
     let ui = crate::ui::new_popup(Osd::new);
     ui.set_rows(rows);
-    ui.window().set_position(position(&ui, anchor));
+    let animation = crate::ui::reveal(&ui, position(&ui, anchor, bottom_right), 8);
     let weak = ui.as_weak();
     let mut created = false;
     ui.window().on_winit_window_event(move |_, ev| {
@@ -64,13 +65,14 @@ pub fn show(rows: Vec<Row>, anchor: Option<RECT>) {
     crate::trace::event("osd show");
     let timer = Timer::default();
     timer.start(TimerMode::SingleShot, TIMEOUT, close);
-    OPEN.set(Some((ui, timer)));
+    OPEN.set(Some((ui, timer, animation)));
 }
 
 pub fn close() {
-    let Some((ui, timer)) = OPEN.take() else {
+    let Some((ui, timer, animation)) = OPEN.take() else {
         return;
     };
+    animation.stop();
     let _ = ui.hide();
     // This can run from the timer's own callback, so both are dropped afterwards.
     Timer::single_shot(Duration::ZERO, move || {
@@ -95,13 +97,17 @@ fn pass_through(ui: &Osd) {
     }
 }
 
-/// Bottom centre of the work area, computed before the window exists.
-fn position(ui: &Osd, anchor: Option<RECT>) -> PhysicalPosition {
+/// Position within the work area, computed before the window exists.
+fn position(ui: &Osd, anchor: Option<RECT>, bottom_right: bool) -> PhysicalPosition {
     let (work, scale) = crate::ui::work_area(anchor);
     let width = ui.get_osd_width() * scale;
     let height = ui.get_osd_height() * scale;
     PhysicalPosition::new(
-        (work.left + work.right - width.round() as i32) / 2,
+        if bottom_right {
+            work.right - (width + 12.0 * scale).round() as i32
+        } else {
+            work.left + (work.right - work.left - width.round() as i32) / 2
+        },
         work.bottom - (height + MARGIN * scale).round() as i32,
     )
 }

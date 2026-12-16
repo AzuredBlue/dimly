@@ -1,11 +1,16 @@
 use slint::winit_030::{WinitWindowAccessor, winit};
-use slint::{ComponentHandle, PlatformError};
+use slint::{ComponentHandle, PhysicalPosition, PlatformError, Timer, TimerMode};
 use std::cell::Cell;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint,
 };
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+use windows::Win32::UI::WindowsAndMessaging::{
+    SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
+};
 
 slint::include_modules!();
 
@@ -51,6 +56,52 @@ pub fn hwnd(window: &slint::Window) -> Option<HWND> {
             _ => None,
         })
         .flatten()
+}
+
+pub fn reveal<T: ComponentHandle + 'static>(
+    ui: &T,
+    position: PhysicalPosition,
+    distance: i32,
+) -> Rc<Timer> {
+    let mut enabled = windows::core::BOOL(0);
+    let animations = unsafe {
+        SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION,
+            0,
+            Some((&mut enabled as *mut windows::core::BOOL).cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+    }
+    .is_ok()
+        && enabled.as_bool();
+    let timer = Rc::new(Timer::default());
+    if !animations {
+        ui.window().set_position(position);
+        return timer;
+    }
+    ui.window()
+        .set_position(PhysicalPosition::new(position.x, position.y + distance));
+    let weak = ui.as_weak();
+    let animation = Rc::downgrade(&timer);
+    let mut start = None;
+    timer.start(TimerMode::Repeated, Duration::from_millis(16), move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let progress = (start
+            .get_or_insert_with(Instant::now)
+            .elapsed()
+            .as_secs_f32()
+            / 0.12)
+            .min(1.0);
+        let offset = (distance as f32 * (1.0 - progress).powi(3)).round() as i32;
+        ui.window()
+            .set_position(PhysicalPosition::new(position.x, position.y + offset));
+        if progress == 1.0
+            && let Some(animation) = animation.upgrade()
+        {
+            animation.stop();
+        }
+    });
+    timer
 }
 
 /// The work area and DPI scale of the monitor holding the tray icon.

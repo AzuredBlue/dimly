@@ -265,7 +265,7 @@ fn open_flyout() {
 }
 
 fn open_settings() {
-    let (displays, ids, linked, step) = with_app(|a| {
+    let (displays, ids, prefs) = with_app(|a| {
         let displays = (0..a.entries.len())
             .map(|i| {
                 let p = a.prefs(i);
@@ -280,15 +280,28 @@ fn open_settings() {
             })
             .collect();
         let ids: Vec<String> = a.entries.iter().map(|e| e.id.clone()).collect();
-        (displays, ids, a.config.linked, a.config.step)
+        (
+            displays,
+            ids,
+            settings::Preferences {
+                linked: a.config.linked,
+                step: a.config.step,
+                osd_bottom_right: a.config.osd_bottom_right,
+            },
+        )
     });
     settings::show(
         displays,
-        linked,
-        step,
+        prefs,
         |step| {
             with_app(|a| {
                 a.config.step = step.clamp(1, 25);
+                a.config.save();
+            })
+        },
+        |bottom_right| {
+            with_app(|a| {
+                a.config.osd_bottom_right = bottom_right;
                 a.config.save();
             })
         },
@@ -369,10 +382,18 @@ fn show_osd() {
     if flyout::is_open() {
         return;
     }
-    let rows: Vec<Row> = with_app(|a| a.groups().iter().map(|g| a.row(g)).collect());
-    if rows.iter().any(|r| r.ready) {
+    let (rows, bottom_right) = with_app(|a| {
+        let rows: Vec<Row> = a
+            .groups()
+            .iter()
+            .map(|g| a.row(g))
+            .filter(|r| r.ready)
+            .collect();
+        (rows, a.config.osd_bottom_right)
+    });
+    if !rows.is_empty() {
         let anchor = TRAY.with_borrow(|t| t.as_ref().and_then(Tray::icon_rect));
-        osd::show(rows, anchor);
+        osd::show(rows, anchor, bottom_right);
     }
 }
 

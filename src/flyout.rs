@@ -16,8 +16,14 @@ pub struct Callbacks {
     pub closed: Box<dyn Fn()>,
 }
 
+struct OpenFlyout {
+    ui: Flyout,
+    callbacks: Rc<Callbacks>,
+    animation: Rc<slint::Timer>,
+}
+
 thread_local! {
-    static OPEN: RefCell<Option<(Flyout, Rc<Callbacks>)>> = const { RefCell::new(None) };
+    static OPEN: RefCell<Option<OpenFlyout>> = const { RefCell::new(None) };
 }
 
 pub fn is_open() -> bool {
@@ -42,7 +48,7 @@ pub fn show(rows: Rc<VecModel<Row>>, step: u32, anchor: Option<RECT>, callbacks:
         close();
         (c.settings)();
     });
-    ui.window().set_position(position(&ui, anchor));
+    let animation = crate::ui::reveal(&ui, position(&ui, anchor), 10);
     let weak = ui.as_weak();
     let mut created = false;
     ui.window().on_winit_window_event(move |_, ev| {
@@ -73,13 +79,23 @@ pub fn show(rows: Rc<VecModel<Row>>, step: u32, anchor: Option<RECT>, callbacks:
         EventResult::Propagate
     });
     ui.show().unwrap();
-    OPEN.set(Some((ui, callbacks)));
+    OPEN.set(Some(OpenFlyout {
+        ui,
+        callbacks,
+        animation,
+    }));
 }
 
 pub fn close() {
-    let Some((ui, callbacks)) = OPEN.take() else {
+    let Some(OpenFlyout {
+        ui,
+        callbacks,
+        animation,
+    }) = OPEN.take()
+    else {
         return;
     };
+    animation.stop();
     let _ = ui.hide();
     (callbacks.closed)();
     // This can run inside one of the flyout's own callbacks, so it is dropped afterwards.

@@ -11,6 +11,7 @@ pub struct Config {
     pub linked: bool,
     /// Brightness change per mouse wheel notch.
     pub step: u32,
+    pub osd_bottom_right: bool,
     pub displays: Vec<DisplayPrefs>,
     pub schedule_on: bool,
     /// Minutes a fade takes to reach its point's time; one of `TRANSITIONS`.
@@ -120,6 +121,9 @@ impl Config {
                 (Some("step"), Some(value), _) => {
                     config.step = value.parse().map_or(config.step, |v: u32| v.clamp(1, 25))
                 }
+                (Some("osd_bottom_right"), Some(value), _) => {
+                    config.osd_bottom_right = value == "1"
+                }
                 (Some("schedule_on"), Some(value), _) => config.schedule_on = value == "1",
                 (Some("transition"), Some(value), _) => {
                     if let Some(&t) = TRANSITIONS.iter().find(|t| t.to_string() == value) {
@@ -193,8 +197,12 @@ impl Config {
 
     pub fn save(&self) {
         let mut text = format!(
-            "linked\t{}\nstep\t{}\nschedule_on\t{}\ntransition\t{}\n",
-            self.linked as u8, self.step, self.schedule_on as u8, self.transition
+            "linked\t{}\nstep\t{}\nosd_bottom_right\t{}\nschedule_on\t{}\ntransition\t{}\n",
+            self.linked as u8,
+            self.step,
+            self.osd_bottom_right as u8,
+            self.schedule_on as u8,
+            self.transition
         );
         for p in &self.schedule {
             for (id, value) in &p.values {

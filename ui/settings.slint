@@ -440,10 +440,12 @@ export component SettingsWindow inherits Window {
     in-out property <bool> autostart;
     in-out property <bool> linked;
     in-out property <int> step;
+    in-out property <int> osd-position;
     in-out property <[DisplaySettings]> displays;
     callback autostart-toggled(bool);
     callback linked-toggled(bool);
     callback step-changed(int);
+    callback osd-position-changed(int);
     callback display-changed(int, DisplaySettings);
     in-out property <bool> schedule-on;
     in-out property <int> transition;
@@ -545,6 +547,16 @@ export component SettingsWindow inherits Window {
                         value <=> root.step;
                         width: 96px;
                         edited(v) => { root.step-changed(v); }
+                    }
+                }
+                Setting {
+                    icon: "\u{E7F4}";
+                    title: "Scroll overlay position";
+                    ComboBox {
+                        model: ["Bottom center", "Bottom right"];
+                        current-index <=> root.osd-position;
+                        width: 144px;
+                        selected(_) => { root.osd-position-changed(self.current-index); }
                     }
                 }
             }

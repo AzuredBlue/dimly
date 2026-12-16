@@ -1,15 +1,14 @@
 import { Palette } from "std-widgets.slint";
-import { Row, Icon } from "flyout.slint";
+import { Row } from "flyout.slint";
 
 export component Osd inherits Window {
     in property <[Row]> rows;
     property <bool> dark: Palette.color-scheme == ColorScheme.dark;
-    property <color> secondary: dark ? #ffffffc8 : #000000a0;
     // Fixed so the size is known before the window exists and it can be created in place.
-    property <length> pad: 16px;
-    property <length> gap: 8px;
-    property <length> row-height: 24px;
-    out property <length> osd-width: 320px;
+    property <length> pad: 10px;
+    property <length> gap: 4px;
+    property <length> row-height: 22px;
+    out property <length> osd-width: 216px;
     out property <length> osd-height: 2 * pad + rows.length * row-height + (rows.length - 1) * gap;
     no-frame: true;
     title: "Dimly";
@@ -23,15 +22,6 @@ export component Osd inherits Window {
         for row in rows: HorizontalLayout {
             height: root.row-height;
             spacing: 12px;
-            Icon { text: "\u{E706}"; width: 20px; }
-            Text {
-                text: row.name;
-                width: 96px;
-                font-size: 12px;
-                color: root.secondary;
-                overflow: elide;
-                vertical-alignment: center;
-            }
             Rectangle {
                 horizontal-stretch: 1;
                 Rectangle {
@@ -47,7 +37,7 @@ export component Osd inherits Window {
                 }
             }
             Text {
-                text: row.ready ? row.value : "–";
+                text: row.value;
                 width: 28px;
                 horizontal-alignment: right;
                 vertical-alignment: center;
