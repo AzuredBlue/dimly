@@ -23,25 +23,25 @@ export component Flyout inherits Window {
             }
             reject
         }
-    }
 
-    VerticalLayout {
-        padding: 16px;
-        spacing: 12px;
-        for row[i] in rows: VerticalLayout {
-            spacing: 4px;
-            HorizontalLayout {
-                Text { text: row.name; overflow: elide; horizontal-stretch: 1; }
-                Text { text: row.ready ? round(s.value) : "-"; }
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+            for row[i] in rows: VerticalLayout {
+                spacing: 4px;
+                HorizontalLayout {
+                    Text { text: row.name; overflow: elide; horizontal-stretch: 1; }
+                    Text { text: row.ready ? round(s.value) : "-"; }
+                }
+                s := Slider {
+                    minimum: 0;
+                    maximum: 100;
+                    value: row.value;
+                    enabled: row.ready;
+                    changed(v) => { root.set-brightness(i, round(v)); }
+                }
             }
-            s := Slider {
-                minimum: 0;
-                maximum: 100;
-                value: row.value;
-                enabled: row.ready;
-                changed(v) => { root.set-brightness(i, round(v)); }
-            }
+            if rows.length == 0: Text { text: "No controllable displays"; }
         }
-        if rows.length == 0: Text { text: "No controllable displays"; }
     }
 }

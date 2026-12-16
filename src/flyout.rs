@@ -8,7 +8,8 @@ use windows::Win32::Graphics::Gdi::{
 
 slint::include_modules!();
 
-const MARGIN: i32 = 12;
+/// Logical pixels between the flyout and the work area edges.
+const MARGIN: f32 = 12.0;
 
 /// Shows the flyout and returns once it has been closed and destroyed.
 pub fn run(rows: Rc<VecModel<Row>>, anchor: Option<RECT>, on_set: impl Fn(usize, u32) + 'static) {
@@ -40,9 +41,10 @@ pub fn run(rows: Rc<VecModel<Row>>, anchor: Option<RECT>, on_set: impl Fn(usize,
     ui.window().on_winit_window_event(move |window, ev| {
         match ev {
             winit::event::WindowEvent::Resized(size) => {
+                let margin = (MARGIN * window.scale_factor()) as i32;
                 window.set_position(PhysicalPosition::new(
-                    work.right - size.width as i32 - MARGIN,
-                    work.bottom - size.height as i32 - MARGIN,
+                    work.right - size.width as i32 - margin,
+                    work.bottom - size.height as i32 - margin,
                 ));
                 #[cfg(feature = "trace")]
                 if !std::mem::replace(&mut traced, true) {
