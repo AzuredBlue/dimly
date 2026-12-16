@@ -24,7 +24,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::w;
 use worker::{WM_BRIGHTNESS, Worker};
 
-/// A tray click this soon after the flyout closed is the click that closed it.
+/// A tray click pressed this soon after the flyout closed is the click that closed it.
 const REOPEN_GUARD: Duration = Duration::from_millis(300);
 const ID_EXIT: usize = 1;
 
@@ -46,6 +46,7 @@ thread_local! {
     static TRAY: RefCell<Option<Tray>> = const { RefCell::new(None) };
     static OPEN: Cell<bool> = const { Cell::new(false) };
     static EXIT: Cell<bool> = const { Cell::new(false) };
+    static SKIP_CLICK: Cell<bool> = const { Cell::new(false) };
     static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
     #[cfg(feature = "trace")]
     static CYCLES_LEFT: Cell<u32> = const { Cell::new(0) };
@@ -118,20 +119,22 @@ fn show_menu(hwnd: HWND) {
             None,
         );
         let _ = DestroyMenu(menu);
-        if cmd.0 as usize == ID_EXIT {
-            EXIT.set(true);
-            let _ = PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0));
-        }
+        EXIT.set(cmd.0 as usize == ID_EXIT);
+        // Required after TrackPopupMenu so the menu dismisses properly; also wakes the loop to exit.
+        let _ = PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0));
     }
 }
 
 extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
         WM_TRAY => match lp.0 as u32 {
-            WM_LBUTTONUP => {
-                let recent = with_app(|a| a.closed_at.is_some_and(|t| t.elapsed() < REOPEN_GUARD));
-                OPEN.set(!recent);
+            WM_LBUTTONDOWN => {
+                let busy = with_app(|a| {
+                    a.rows.is_some() || a.closed_at.is_some_and(|t| t.elapsed() < REOPEN_GUARD)
+                });
+                SKIP_CLICK.set(busy);
             }
+            WM_LBUTTONUP => OPEN.set(!SKIP_CLICK.replace(false)),
             WM_RBUTTONUP => show_menu(hwnd),
             _ => {}
         },
