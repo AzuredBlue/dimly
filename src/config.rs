@@ -48,14 +48,17 @@ impl Config {
             .iter()
             .filter(|d| d.hidden || !d.name.is_empty())
         {
-            let name = d.name.replace(['\t', '\r', '\n'], " ");
-            text += &format!("display\t{}\t{}\t{name}\n", d.id, d.hidden as u8);
+            text += &format!("display\t{}\t{}\t{}\n", d.id, d.hidden as u8, d.name);
         }
         let path = path();
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        let _ = std::fs::write(path, text);
+        // Replaced in one step so an interrupted write never leaves a truncated file.
+        let tmp = path.with_extension("tmp");
+        if std::fs::write(&tmp, text).is_ok() {
+            let _ = std::fs::rename(tmp, path);
+        }
     }
 
     pub fn display(&self, id: &str) -> Option<&DisplayPrefs> {

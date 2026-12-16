@@ -58,8 +58,8 @@ impl App {
         }
     }
 
-    /// Flyout rows: one per shown display, or a single one for all of them when linked.
-    fn view(&self) -> (Vec<Row>, Vec<Vec<usize>>) {
+    /// The entries behind each flyout row: one per shown display, or all of them when linked.
+    fn groups(&self) -> Vec<Vec<usize>> {
         let shown: Vec<usize> = (0..self.entries.len())
             .filter(|&i| {
                 !self
@@ -68,19 +68,23 @@ impl App {
                     .is_some_and(|p| p.hidden)
             })
             .collect();
-        let row = |name: &str, group: &[usize]| {
-            let value = group.iter().find_map(|&i| self.entries[i].value);
-            Row {
-                name: name.into(),
-                value: value.unwrap_or(0) as i32,
-                ready: value.is_some(),
-            }
-        };
         if self.config.linked && shown.len() > 1 {
-            return (vec![row("All displays", &shown)], vec![shown]);
+            return vec![shown];
         }
-        let rows = shown.iter().map(|&i| row(self.name(i), &[i])).collect();
-        (rows, shown.into_iter().map(|i| vec![i]).collect())
+        shown.into_iter().map(|i| vec![i]).collect()
+    }
+
+    fn row(&self, group: &[usize]) -> Row {
+        let value = group.iter().find_map(|&i| self.entries[i].value);
+        Row {
+            name: match group {
+                [i] => self.name(*i),
+                _ => "All displays",
+            }
+            .into(),
+            value: value.unwrap_or(0) as i32,
+            ready: value.is_some(),
+        }
     }
 }
 
@@ -99,15 +103,17 @@ fn with_app<T>(f: impl FnOnce(&mut App) -> T) -> T {
 }
 
 fn open_flyout() {
+    if flyout::is_open() {
+        return;
+    }
     let anchor = TRAY.with_borrow(|t| t.as_ref().and_then(Tray::icon_rect));
     let rows = with_app(|a| {
         for e in &a.entries {
             e.worker.refresh();
         }
-        let (rows, groups) = a.view();
-        let rows = Rc::new(VecModel::from(rows));
+        a.groups = a.groups();
+        let rows = Rc::new(VecModel::from_iter(a.groups.iter().map(|g| a.row(g))));
         a.rows = Some(rows.clone());
-        a.groups = groups;
         rows
     });
     flyout::show(
@@ -161,7 +167,7 @@ fn open_settings() {
             with_app(|a| {
                 let id = a.entries[i].id.clone();
                 let prefs = a.config.display_mut(&id);
-                prefs.name = name.trim().into();
+                prefs.name = name.replace(['\t', '\r', '\n'], " ").trim().into();
                 prefs.hidden = !shown;
                 a.config.save();
             })
@@ -178,9 +184,8 @@ fn on_brightness(i: usize, value: isize) {
             e.value = Some(value as u32);
         }
         if let Some(model) = &a.rows {
-            let (rows, _) = a.view();
-            for (r, row) in rows.into_iter().enumerate().take(model.row_count()) {
-                model.set_row_data(r, row);
+            for (r, group) in a.groups.iter().enumerate() {
+                model.set_row_data(r, a.row(group));
             }
         }
     });
@@ -225,7 +230,8 @@ fn show_menu(hwnd: HWND) {
 extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
         WM_TRAY => match lp.0 as u32 {
-            WM_LBUTTONDOWN => {
+            // The second press of a double-click arrives as WM_LBUTTONDBLCLK.
+            WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
                 let recent = with_app(|a| a.closed_at.is_some_and(|t| t.elapsed() < REOPEN_GUARD));
                 SKIP_CLICK.set(recent || flyout::is_open());
             }
@@ -321,7 +327,7 @@ fn main() {
             defer(open_settings);
         }
         slint::run_event_loop_until_quit().unwrap();
-        TRAY.set(None);
+        drop(TRAY.take());
         APP.set(None);
     }
 }

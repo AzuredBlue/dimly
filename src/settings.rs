@@ -15,11 +15,9 @@ pub fn show(
     on_linked: impl Fn(bool) + 'static,
     on_display: impl Fn(usize, String, bool) + 'static,
 ) {
-    let focused = OPEN.with_borrow(|w| {
-        w.as_ref()
-            .map(|w| w.window().with_winit_window(|w| w.focus_window()))
-    });
-    if focused.is_some() {
+    if let Some(open) = OPEN.with_borrow(|w| w.as_ref().map(ComponentHandle::clone_strong)) {
+        open.window().set_minimized(false);
+        open.window().with_winit_window(|w| w.focus_window());
         return;
     }
     let ui = SettingsWindow::new().unwrap();

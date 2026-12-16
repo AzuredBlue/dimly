@@ -64,7 +64,12 @@ pub fn show(rows: Rc<VecModel<Row>>, anchor: Option<RECT>, callbacks: Callbacks)
             }
             // Hiding while focus moves to another Dimly window would swallow the click there.
             winit::event::WindowEvent::Focused(false) => {
-                slint::Timer::single_shot(Duration::ZERO, close)
+                let weak = weak.clone();
+                slint::Timer::single_shot(Duration::ZERO, move || {
+                    if weak.upgrade().is_some_and(|ui| ui.window().is_visible()) {
+                        close();
+                    }
+                });
             }
             _ => {}
         }
