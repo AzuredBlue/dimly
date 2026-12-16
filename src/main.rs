@@ -125,6 +125,13 @@ fn show_menu(hwnd: HWND) {
     }
 }
 
+/// Tray callbacks arrive as sent messages, which GetMessageW dispatches without returning,
+/// so a posted message is needed to wake the main loop.
+fn request_open(hwnd: HWND) {
+    OPEN.set(true);
+    let _ = unsafe { PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0)) };
+}
+
 extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
         WM_TRAY => match lp.0 as u32 {
@@ -134,7 +141,12 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                 });
                 SKIP_CLICK.set(busy);
             }
-            WM_LBUTTONUP => OPEN.set(!SKIP_CLICK.replace(false)),
+            WM_LBUTTONUP if !SKIP_CLICK.replace(false) => {
+                // The shell lets us take the foreground only while handling its click, so the
+                // flyout shown afterwards is activated and gets focus-loss events.
+                let _ = unsafe { SetForegroundWindow(hwnd) };
+                request_open(hwnd);
+            }
             WM_RBUTTONUP => show_menu(hwnd),
             _ => {}
         },
@@ -146,7 +158,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
             if left == 0 {
                 let _ = unsafe { KillTimer(Some(hwnd), 1) };
             } else {
-                OPEN.set(true);
+                request_open(hwnd);
             }
         }
         m if m == TASKBAR_CREATED.get() => TRAY.with_borrow(|t| t.iter().for_each(Tray::add)),

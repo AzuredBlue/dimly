@@ -32,8 +32,7 @@ pub fn cycle_interval() -> Duration {
     CYCLE_INTERVAL
 }
 
-/// Called on the first resize, which happens while the window is being created; the zero timer
-/// runs once creation has finished, after the first frame is drawn and the window is made visible.
+/// Called on the first resize; the timer runs once the window is visible with its first frame.
 pub fn shown(start: Instant, ui: Weak<Flyout>) {
     Timer::single_shot(Duration::ZERO, move || {
         let Some(flyout) = ui.upgrade() else { return };

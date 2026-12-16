@@ -10,9 +10,17 @@ export component Flyout inherits Window {
     in property <[Row]> rows;
     callback set-brightness(int, int);
     callback dismiss();
+    // Fixed so the size is known before the window exists and it can be created in place.
+    property <length> pad: 16px;
+    property <length> gap: 12px;
+    property <length> row-height: 40px;
+    property <int> row-count: max(rows.length, 1);
     no-frame: true;
     title: "Dimly";
-    width: 340px;
+    out property <length> flyout-width: 340px;
+    out property <length> flyout-height: 2 * pad + row-count * row-height + (row-count - 1) * gap;
+    width: flyout-width;
+    height: flyout-height;
     forward-focus: keys;
 
     keys := FocusScope {
@@ -25,9 +33,10 @@ export component Flyout inherits Window {
         }
 
         VerticalLayout {
-            padding: 16px;
-            spacing: 12px;
+            padding: root.pad;
+            spacing: root.gap;
             for row[i] in rows: VerticalLayout {
+                height: root.row-height;
                 spacing: 4px;
                 HorizontalLayout {
                     Text { text: row.name; overflow: elide; horizontal-stretch: 1; }
@@ -41,7 +50,11 @@ export component Flyout inherits Window {
                     changed(v) => { root.set-brightness(i, round(v)); }
                 }
             }
-            if rows.length == 0: Text { text: "No controllable displays"; }
+            if rows.length == 0: Text {
+                height: root.row-height;
+                text: "No controllable displays";
+                vertical-alignment: center;
+            }
         }
     }
 }
