@@ -1,6 +1,8 @@
 use crate::config;
 use crate::ui::{DisplaySettings, SettingsWindow};
-use slint::winit_030::WinitWindowAccessor;
+use slint::winit_030::winit::platform::windows::WindowExtWindows;
+use slint::winit_030::winit::window::Icon;
+use slint::winit_030::{EventResult, WinitWindowAccessor};
 use slint::{
     CloseRequestResponse, ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel,
 };
@@ -25,7 +27,10 @@ pub fn show(
         return;
     }
     let ui = SettingsWindow::new().unwrap();
-    ui.set_logo(logo());
+    let logo = logo();
+    ui.set_logo(Image::from_rgba8(
+        SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&logo, LOGO_SIZE, LOGO_SIZE),
+    ));
     ui.set_version(env!("CARGO_PKG_VERSION").into());
     #[cfg(feature = "trace")]
     {
@@ -56,6 +61,15 @@ pub fn show(
         }
         CloseRequestResponse::HideWindow
     });
+    // Slint only sets the small icon; the taskbar and Alt+Tab show this one. It is set on the first
+    // event, once the native window exists.
+    let mut icon = Icon::from_rgba(logo, LOGO_SIZE, LOGO_SIZE).ok();
+    ui.window().on_winit_window_event(move |window, _| {
+        if let Some(icon) = icon.take() {
+            window.with_winit_window(|w| w.set_taskbar_icon(Some(icon)));
+        }
+        EventResult::Propagate
+    });
     ui.show().unwrap();
     #[cfg(feature = "trace")]
     if let Ok(path) = std::env::var("DIMLY_SETTINGS_SNAPSHOT") {
@@ -74,14 +88,16 @@ pub fn show(
     OPEN.set(Some(ui));
 }
 
-/// The app logo, sized for the window icon, which Slint requests at 64 px.
-fn logo() -> Image {
-    let size = 64;
-    let mut image = SharedPixelBuffer::<Rgba8Pixel>::new(size, size);
-    let pixels = crate::sun::sun(size as i32, 17.0, crate::sun::LOGO);
-    for (out, p) in image.make_mut_slice().iter_mut().zip(pixels) {
-        let [b, g, r, a] = p.to_le_bytes();
-        *out = Rgba8Pixel { r, g, b, a };
-    }
-    Image::from_rgba8(image)
+/// The logo's size, which Slint requests for the window icon.
+const LOGO_SIZE: u32 = 64;
+
+/// The app logo as RGBA bytes.
+fn logo() -> Vec<u8> {
+    crate::sun::sun(LOGO_SIZE as i32, 17.0, crate::sun::LOGO)
+        .into_iter()
+        .flat_map(|p| {
+            let [b, g, r, a] = p.to_le_bytes();
+            [r, g, b, a]
+        })
+        .collect()
 }
