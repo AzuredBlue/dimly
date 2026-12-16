@@ -28,7 +28,7 @@ pub fn is_open() -> bool {
     OPEN.with_borrow(Option::is_some)
 }
 
-pub fn show(rows: Rc<VecModel<Row>>, anchor: Option<RECT>, callbacks: Callbacks) {
+pub fn show(rows: Rc<VecModel<Row>>, step: u32, anchor: Option<RECT>, callbacks: Callbacks) {
     if is_open() {
         return;
     }
@@ -37,6 +37,7 @@ pub fn show(rows: Rc<VecModel<Row>>, anchor: Option<RECT>, callbacks: Callbacks)
     let callbacks = Rc::new(callbacks);
     let ui = crate::ui::new_flyout();
     ui.set_rows(ModelRc::from(rows));
+    ui.set_step(step as i32);
     let c = callbacks.clone();
     ui.on_set_brightness(move |i, v| (c.set)(i as usize, v as u32));
     ui.on_dismiss(close);

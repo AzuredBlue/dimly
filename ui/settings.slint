@@ -1,4 +1,4 @@
-import { Switch, LineEdit, Slider, ScrollView, Palette } from "std-widgets.slint";
+import { Switch, LineEdit, Slider, SpinBox, ScrollView, Palette } from "std-widgets.slint";
 
 export struct DisplaySettings {
     detected: string,
@@ -288,9 +288,11 @@ component Heading inherits Text {
 export component SettingsWindow inherits Window {
     in-out property <bool> autostart;
     in-out property <bool> linked;
+    in-out property <int> step;
     in-out property <[DisplaySettings]> displays;
     callback autostart-toggled(bool);
     callback linked-toggled(bool);
+    callback step-changed(int);
     callback display-changed(int, DisplaySettings);
     title: "Dimly settings";
     width: 560px;
@@ -336,6 +338,20 @@ export component SettingsWindow inherits Window {
                         display: d;
                         index: i;
                         changed(i, s) => { root.change(i, s); }
+                    }
+                }
+            }
+            Card {
+                Setting {
+                    icon: "\u{E962}";
+                    title: "Scroll step";
+                    description: "Brightness change per mouse wheel notch";
+                    SpinBox {
+                        minimum: 1;
+                        maximum: 25;
+                        value <=> root.step;
+                        width: 96px;
+                        edited(v) => { root.step-changed(v); }
                     }
                 }
             }

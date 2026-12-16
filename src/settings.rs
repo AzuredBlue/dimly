@@ -12,6 +12,8 @@ thread_local! {
 pub fn show(
     displays: Vec<DisplaySettings>,
     linked: bool,
+    step: u32,
+    on_step: impl Fn(u32) + 'static,
     on_linked: impl Fn(bool) + 'static,
     on_display: impl Fn(usize, DisplaySettings) + 'static,
 ) {
@@ -23,6 +25,8 @@ pub fn show(
     let ui = SettingsWindow::new().unwrap();
     ui.set_autostart(config::autostart());
     ui.set_linked(linked);
+    ui.set_step(step as i32);
+    ui.on_step_changed(move |v| on_step(v as u32));
     ui.set_displays(ModelRc::new(VecModel::from(displays)));
     ui.on_autostart_toggled(config::set_autostart);
     ui.on_linked_toggled(on_linked);

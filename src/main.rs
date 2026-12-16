@@ -173,17 +173,18 @@ fn open_flyout() {
         return;
     }
     let anchor = TRAY.with_borrow(|t| t.as_ref().and_then(Tray::icon_rect));
-    let rows = with_app(|a| {
+    let (rows, step) = with_app(|a| {
         for e in &a.entries {
             e.worker.refresh();
         }
         a.groups = a.groups();
         let rows = Rc::new(VecModel::from_iter(a.groups.iter().map(|g| a.row(g))));
         a.rows = Some(rows.clone());
-        rows
+        (rows, a.config.step)
     });
     flyout::show(
         rows,
+        step,
         anchor,
         flyout::Callbacks {
             set: Box::new(|row, v| {
@@ -204,7 +205,7 @@ fn open_flyout() {
 }
 
 fn open_settings() {
-    let (displays, linked) = with_app(|a| {
+    let (displays, linked, step) = with_app(|a| {
         let displays = (0..a.entries.len())
             .map(|i| {
                 let p = a.prefs(i);
@@ -218,11 +219,18 @@ fn open_settings() {
                 }
             })
             .collect();
-        (displays, a.config.linked)
+        (displays, a.config.linked, a.config.step)
     });
     settings::show(
         displays,
         linked,
+        step,
+        |step| {
+            with_app(|a| {
+                a.config.step = step.clamp(1, 25);
+                a.config.save();
+            })
+        },
         |linked| {
             with_app(|a| {
                 a.config.linked = linked;
@@ -270,14 +278,15 @@ fn on_brightness(key: usize, monitor: isize) {
     });
 }
 
-/// Steps every shown row by `notches` wheel notches of two, clamped to 0-100.
+/// Steps every shown row by `notches` wheel notches, clamped to 0-100.
 fn scroll(notches: i32) {
     with_app(|a| {
         let groups = a.groups();
         for group in &groups {
             let row = a.row(group);
             if row.ready {
-                a.set_group(group, (row.value + notches * 2).clamp(0, 100) as u32);
+                let value = row.value + notches * a.config.step as i32;
+                a.set_group(group, value.clamp(0, 100) as u32);
             }
         }
         if let Some(model) = &a.rows {

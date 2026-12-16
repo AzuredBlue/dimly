@@ -9,6 +9,8 @@ use windows::core::w;
 #[derive(Default)]
 pub struct Config {
     pub linked: bool,
+    /// Brightness change per mouse wheel notch.
+    pub step: u32,
     pub displays: Vec<DisplayPrefs>,
 }
 
@@ -48,7 +50,10 @@ impl DisplayPrefs {
 
 impl Config {
     pub fn load() -> Self {
-        let mut config = Self::default();
+        let mut config = Self {
+            step: 2,
+            ..Self::default()
+        };
         let Ok(text) = std::fs::read_to_string(path()) else {
             return config;
         };
@@ -56,6 +61,9 @@ impl Config {
             let mut fields = line.split('\t');
             match (fields.next(), fields.next(), fields.next()) {
                 (Some("linked"), Some(value), _) => config.linked = value == "1",
+                (Some("step"), Some(value), _) => {
+                    config.step = value.parse().map_or(config.step, |v: u32| v.clamp(1, 25))
+                }
                 (Some("display"), Some(id), Some(hidden)) => {
                     let name = fields.next().unwrap_or_default().into();
                     let mut num = || fields.next().and_then(|v| v.parse().ok());
@@ -78,7 +86,7 @@ impl Config {
     }
 
     pub fn save(&self) {
-        let mut text = format!("linked\t{}\n", self.linked as u8);
+        let mut text = format!("linked\t{}\nstep\t{}\n", self.linked as u8, self.step);
         for d in &self.displays {
             if !d.hidden && d.name.is_empty() && (d.offset, d.min, d.max) == (0, 0, 100) {
                 continue;
