@@ -76,6 +76,14 @@ pub fn show(rows: Rc<VecModel<Row>>, step: u32, anchor: Option<RECT>, callbacks:
     OPEN.set(Some((ui, callbacks)));
 }
 
+pub fn reposition(anchor: Option<RECT>) {
+    OPEN.with_borrow(|open| {
+        if let Some((ui, _)) = open {
+            ui.window().set_position(position(ui, anchor));
+        }
+    });
+}
+
 pub fn close() {
     let Some((ui, callbacks)) = OPEN.take() else {
         return;
