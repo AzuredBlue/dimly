@@ -5,14 +5,15 @@
 //! DIMLY_SET=<value> sets the first flyout row at startup.
 //! DIMLY_ICON_SNAPSHOT=<file.bmp> saves the drawn tray icon, with its alpha channel.
 //! DIMLY_SCROLL=<notches> steps every row by that many wheel notches once the first values are read.
+//! DIMLY_OSD_SNAPSHOT=<file.bmp> saves the first OSD frame.
 use crate::display::{Brightness, Display};
 use crate::flyout;
-use crate::ui::Flyout;
+use crate::ui::{Flyout, Osd};
 use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, Timer, Weak};
 use std::io::Write;
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 const CYCLE_INTERVAL: Duration = Duration::from_millis(1000);
 const CYCLE_OPEN: Duration = Duration::from_millis(300);
@@ -84,10 +85,15 @@ impl Brightness for Fake {
     }
 }
 
-/// DIMLY_TRACE_EVENTS=1 also logs display changes, enumerations and worker results.
-pub fn event(line: &str) {
+/// DIMLY_TRACE_EVENTS=1 also logs events, such as display changes, enumerations, worker results
+/// and the overlay, with the wall clock in milliseconds.
+pub fn event(event: &str) {
     if std::env::var_os("DIMLY_TRACE_EVENTS").is_some() {
-        log(line);
+        let time = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+        log(&format!(
+            "{event} @{}",
+            time.unwrap_or_default().as_millis()
+        ));
     }
 }
 
@@ -99,6 +105,14 @@ pub fn log(line: &str) {
         .open(path)
     {
         let _ = f.write_all(format!("{line}\n").as_bytes());
+    }
+}
+
+pub fn osd_shown(ui: &Osd) {
+    if let Ok(path) = std::env::var("DIMLY_OSD_SNAPSHOT")
+        && let Ok(image) = ui.window().take_snapshot()
+    {
+        let _ = save_bmp(&path, &image);
     }
 }
 

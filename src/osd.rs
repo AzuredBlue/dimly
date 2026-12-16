@@ -1,0 +1,107 @@
+use crate::ui::{Osd, Row};
+use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
+use slint::{ComponentHandle, ModelRc, PhysicalPosition, Timer, TimerMode, VecModel};
+use std::cell::RefCell;
+use std::time::Duration;
+use windows::Win32::Foundation::{COLORREF, RECT};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GWL_EXSTYLE, GetWindowLongPtrW, LWA_ALPHA, SetLayeredWindowAttributes, SetWindowLongPtrW,
+    WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
+};
+
+/// How long the overlay stays after the last change.
+const TIMEOUT: Duration = Duration::from_millis(1500);
+/// Logical pixels between the overlay and the bottom of the work area.
+const MARGIN: f32 = 48.0;
+
+thread_local! {
+    static OPEN: RefCell<Option<(Osd, Timer)>> = const { RefCell::new(None) };
+}
+
+/// Shows the rows near the bottom of the screen for a moment, without taking focus or clicks.
+/// `anchor` selects the monitor.
+pub fn show(rows: Vec<Row>, anchor: Option<RECT>) {
+    let rows = ModelRc::new(VecModel::from(rows));
+    let updated = OPEN.with_borrow(|open| {
+        let Some((ui, timer)) = open else {
+            return false;
+        };
+        ui.set_rows(rows.clone());
+        timer.restart();
+        true
+    });
+    if updated {
+        #[cfg(feature = "trace")]
+        crate::trace::event("osd update");
+        return;
+    }
+    let ui = crate::ui::new_popup(Osd::new);
+    ui.set_rows(rows);
+    ui.window().set_position(position(&ui, anchor));
+    let weak = ui.as_weak();
+    let mut created = false;
+    ui.window().on_winit_window_event(move |_, ev| {
+        match ev {
+            // As in the flyout, the timer runs once the window is visible.
+            winit::event::WindowEvent::Resized(_) if !std::mem::replace(&mut created, true) => {
+                let weak = weak.clone();
+                Timer::single_shot(Duration::ZERO, move || {
+                    if let Some(ui) = weak.upgrade() {
+                        pass_through(&ui);
+                        #[cfg(feature = "trace")]
+                        crate::trace::osd_shown(&ui);
+                    }
+                });
+            }
+            #[cfg(feature = "trace")]
+            winit::event::WindowEvent::Focused(true) => crate::trace::event("osd focused"),
+            _ => {}
+        }
+        EventResult::Propagate
+    });
+    ui.show().unwrap();
+    #[cfg(feature = "trace")]
+    crate::trace::event("osd show");
+    let timer = Timer::default();
+    timer.start(TimerMode::SingleShot, TIMEOUT, close);
+    OPEN.set(Some((ui, timer)));
+}
+
+pub fn close() {
+    let Some((ui, timer)) = OPEN.take() else {
+        return;
+    };
+    let _ = ui.hide();
+    // This can run from the timer's own callback, so both are dropped afterwards.
+    Timer::single_shot(Duration::ZERO, move || {
+        drop((ui, timer));
+        #[cfg(feature = "trace")]
+        crate::trace::event("osd drop");
+    });
+}
+
+fn pass_through(ui: &Osd) {
+    // Click-through is set through winit so that it survives winit's style updates.
+    ui.window()
+        .with_winit_window(|w| w.set_cursor_hittest(false));
+    let Some(hwnd) = crate::ui::hwnd(ui.window()) else {
+        return;
+    };
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & !(WS_EX_APPWINDOW.0 as isize);
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_NOACTIVATE.0 as isize);
+        // Click-through makes the window layered, which is invisible until given an opacity.
+        let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA);
+    }
+}
+
+/// Bottom centre of the work area, computed before the window exists.
+fn position(ui: &Osd, anchor: Option<RECT>) -> PhysicalPosition {
+    let (work, scale) = crate::ui::work_area(anchor);
+    let width = ui.get_osd_width() * scale;
+    let height = ui.get_osd_height() * scale;
+    PhysicalPosition::new(
+        (work.left + work.right - width.round() as i32) / 2,
+        work.bottom - (height + MARGIN * scale).round() as i32,
+    )
+}

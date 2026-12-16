@@ -1,0 +1,57 @@
+import { Palette } from "std-widgets.slint";
+import { Row, Icon } from "flyout.slint";
+
+export component Osd inherits Window {
+    in property <[Row]> rows;
+    property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    property <color> secondary: dark ? #ffffffc8 : #000000a0;
+    // Fixed so the size is known before the window exists and it can be created in place.
+    property <length> pad: 16px;
+    property <length> gap: 8px;
+    property <length> row-height: 24px;
+    out property <length> osd-width: 320px;
+    out property <length> osd-height: 2 * pad + rows.length * row-height + (rows.length - 1) * gap;
+    no-frame: true;
+    title: "Dimly";
+    width: osd-width;
+    height: osd-height;
+    background: dark ? #2c2c2c : #f3f3f3;
+
+    VerticalLayout {
+        padding: root.pad;
+        spacing: root.gap;
+        for row in rows: HorizontalLayout {
+            height: root.row-height;
+            spacing: 12px;
+            Icon { text: "\u{E706}"; width: 20px; }
+            Text {
+                text: row.name;
+                width: 96px;
+                font-size: 12px;
+                color: root.secondary;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                Rectangle {
+                    height: 4px;
+                    border-radius: 2px;
+                    background: root.dark ? #ffffff28 : #00000024;
+                    Rectangle {
+                        x: 0;
+                        width: parent.width * row.value / 100;
+                        border-radius: 2px;
+                        background: Palette.accent-background;
+                    }
+                }
+            }
+            Text {
+                text: row.ready ? row.value : "–";
+                width: 28px;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+        }
+    }
+}

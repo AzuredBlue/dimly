@@ -5,6 +5,7 @@ mod ddc;
 mod display;
 mod flyout;
 mod hotplug;
+mod osd;
 mod settings;
 #[cfg(feature = "trace")]
 mod trace;
@@ -217,6 +218,7 @@ fn open_flyout() {
     if flyout::is_open() {
         return;
     }
+    osd::close();
     let anchor = TRAY.with_borrow(|t| t.as_ref().and_then(Tray::icon_rect));
     let (rows, step) = with_app(|a| {
         for e in &a.entries {
@@ -347,6 +349,19 @@ fn scroll(notches: i32) {
             }
         }
     });
+    defer(show_osd);
+}
+
+/// Shows every row's brightness, unless the flyout already does.
+fn show_osd() {
+    if flyout::is_open() {
+        return;
+    }
+    let rows: Vec<Row> = with_app(|a| a.groups().iter().map(|g| a.row(g)).collect());
+    if rows.iter().any(|r| r.ready) {
+        let anchor = TRAY.with_borrow(|t| t.as_ref().and_then(Tray::icon_rect));
+        osd::show(rows, anchor);
+    }
 }
 
 fn enumerate() -> Vec<display::Display> {
