@@ -261,7 +261,7 @@ fn open_flyout() {
         let rows = Rc::new(VecModel::from_iter(a.groups.iter().map(|g| a.row(g))));
         a.rows = Some(rows.clone());
         a.watch_hung();
-        let stuck = COMPLETE.get() == Some(false) || rows.iter().any(|r| !r.ready);
+        let stuck = COMPLETE.get() == Some(false) || a.entries.iter().any(|e| e.failed);
         (rows, a.config.step, stuck)
     });
     flyout::show(
