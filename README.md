@@ -3,10 +3,17 @@
 A small Windows tray app to set the brightness of your monitors: external displays over DDC/CI,
 laptop panels over WMI.
 
-**~3 MB of RAM at idle** (private memory before the first flyout opens, measured on Windows
-with two external monitors). Memory use increases after opening the controls.
+**Under 1 MB of RAM at idle**, as Task Manager shows it, measured on Windows 11 with two
+external monitors. Dimly hands its memory back to Windows a few seconds after its windows close.
+
+| | Material 3 Expressive (default) | Windows 11 |
+|:--|:--:|:--:|
+| Tray flyout | <img src="docs/material-flyout.png" width="320" alt="Material flyout"> | <img src="docs/windows-flyout.png" width="320" alt="Windows flyout"> |
+| Settings | <img src="docs/material-settings.png" width="400" alt="Material settings"> | <img src="docs/windows-settings.png" width="400" alt="Windows settings"> |
 
 - Click the tray icon for a slider per display; click away or press Esc to close it.
+- Two looks: Material 3 Expressive, coloured from your Windows accent colour, or Windows 11.
+  Switch in Settings → General → Style.
 - Scroll over the tray icon to adjust all shown displays. In Settings → General, you can invert
   scrolling and move the brightness overlay from the bottom center to just above the tray icon.
 - In Settings, you can start Dimly with Windows, hide or rename displays, and link their sliders.
