@@ -29,6 +29,10 @@ pub struct Config {
     pub hotkeys: Vec<Hotkey>,
     /// Brightness levels offered in the flyout, ascending; at most `MAX_PRESETS`.
     pub presets: Vec<u32>,
+    /// Brightness while an app is in the foreground, by lowercase exe name.
+    pub apps: Vec<(String, u32)>,
+    /// Whether an app's level is for the displays of its monitor only.
+    pub app_monitor_only: bool,
 }
 
 pub const MAX_PRESETS: usize = 5;
@@ -146,6 +150,7 @@ impl Config {
             idle_level: 20,
             transition: 30,
             material: true,
+            app_monitor_only: true,
             ..Self::default()
         };
         let Ok(text) = std::fs::read_to_string(path()) else {
@@ -157,6 +162,9 @@ impl Config {
                 (Some("linked"), Some(value), _) => config.linked = value == "1",
                 (Some("invert_scroll"), Some(value), _) => config.invert_scroll = value == "1",
                 (Some("material"), Some(value), _) => config.material = value == "1",
+                (Some("app_monitor_only"), Some(value), _) => {
+                    config.app_monitor_only = value == "1"
+                }
                 (Some("step"), Some(value), _) => {
                     config.step = value.parse().map_or(config.step, |v: u32| v.clamp(1, 25))
                 }
@@ -179,6 +187,11 @@ impl Config {
                         && config.presets.len() < MAX_PRESETS
                     {
                         config.presets.push(v);
+                    }
+                }
+                (Some("app"), Some(exe), Some(level)) => {
+                    if let Ok(level) = level.parse::<u32>() {
+                        config.apps.push((exe.to_lowercase(), level.min(100)));
                     }
                 }
                 (Some("city"), Some(id), _) => config.city = crate::solar::find(id),
@@ -292,6 +305,10 @@ impl Config {
                 "display\t{}\t{}\t{}\t{}\t{}\t{}\n",
                 d.id, d.hidden as u8, d.name, d.offset, d.min, d.max
             );
+        }
+        text += &format!("app_monitor_only\t{}\n", self.app_monitor_only as u8);
+        for (exe, level) in &self.apps {
+            text += &format!("app\t{exe}\t{level}\n");
         }
         for p in &self.presets {
             text += &format!("preset\t{p}\n");

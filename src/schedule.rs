@@ -54,6 +54,7 @@ impl App {
     /// Sets a flyout row for the user, whom the schedule then leaves alone until its next window.
     pub fn set_manual(&mut self, group: &[usize], value: u32) {
         self.reset_idle();
+        self.end_app_hold();
         let now = now();
         for &i in group {
             self.entries[i].held_at = Some(now);

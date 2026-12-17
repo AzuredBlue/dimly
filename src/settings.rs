@@ -116,6 +116,7 @@ pub fn show(
     crate::idle::bind(&ui);
     crate::schedule::bind(&ui);
     crate::hotkeys::bind(&ui);
+    crate::apps::bind(&ui);
     ui.window().on_close_requested(|| {
         if let Some(ui) = OPEN.take() {
             crate::hotkeys::record(&ui, -1);

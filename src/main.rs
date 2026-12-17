@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod apps;
 mod cli;
 mod config;
 mod ddc;
@@ -90,6 +91,8 @@ struct Entry {
     failed: bool,
     /// Whether it may have contrast, volume and input controls.
     controls: bool,
+    /// The GDI name of the monitor it shows.
+    monitor: String,
     worker: Worker,
 }
 
@@ -112,6 +115,8 @@ struct App {
     rows: Option<Rc<VecModel<Row>>>,
     groups: Vec<Vec<usize>>,
     panel: Option<Panel>,
+    /// The monitor of the app in the foreground and its level, which displays there are held at.
+    app_hold: Option<(String, u32)>,
     closed_at: Option<Instant>,
     schedule: schedule::Scheduler,
     idle: idle::Idle,
@@ -150,7 +155,7 @@ impl App {
     fn row(&self, group: &[usize]) -> Row {
         let dead = |i: usize| self.entries[i].failed && gave_up();
         let value = match group {
-            [i] => self.entries[*i].value,
+            [i] => self.held(*i).or(self.entries[*i].value),
             _ => self.linked_value.or_else(|| {
                 group.iter().find_map(|&i| {
                     let v = self.entries[i].value?;
@@ -520,7 +525,9 @@ fn on_brightness(hwnd: HWND, key: usize, monitor: isize) {
             if sent != Some(monitor as u32) {
                 e.value = Some(slider);
                 a.linked_value = None;
-                if a.idle.dimmed && a.output(i, slider) < monitor as u32 && !a.prefs(i).hidden {
+                let capped = a.idle.dimmed && a.output(i, slider) < monitor as u32;
+                let held = a.held(i).is_some() && a.output(i, slider) != monitor as u32;
+                if (capped || held) && !a.prefs(i).hidden {
                     a.set(i, slider);
                 }
             }
@@ -616,14 +623,17 @@ fn enumerate() -> (Vec<display::Display>, bool) {
     }
     let (mut displays, ddc_complete, internal) = ddc::enumerate();
     // WMI only controls built-in panels, and its COM objects keep ~150 KB and seven DLLs loaded.
-    let (panels, wmi_complete) = if ddc_complete && internal == 0 {
+    let (mut panels, wmi_complete) = if ddc_complete && internal.is_empty() {
         (Vec::new(), true)
     } else {
         wmi::enumerate()
     };
+    for (panel, monitor) in panels.iter_mut().zip(&internal) {
+        panel.monitor = monitor.clone();
+    }
     let complete = ddc_complete
         && wmi_complete
-        && panels.len() >= internal
+        && panels.len() >= internal.len()
         && !(displays.is_empty() && panels.is_empty());
     displays.extend(panels);
     display::unique_ids(&mut displays);
@@ -644,6 +654,7 @@ fn entries(displays: Vec<display::Display>, hwnd: HWND, old: &[Entry]) -> Vec<En
                 held_at: old.and_then(|e| e.held_at),
                 failed: old.is_some_and(|e| e.failed),
                 controls: d.backend.has_controls(),
+                monitor: d.monitor,
                 id: d.id,
                 detected: d.name,
                 worker: Worker::spawn(key, d.backend, hwnd),
@@ -1023,6 +1034,7 @@ fn main() {
             rows: None,
             groups: Vec::new(),
             panel: None,
+            app_hold: None,
             closed_at: None,
             schedule: Default::default(),
             idle: Default::default(),
@@ -1054,6 +1066,19 @@ fn main() {
         with_app(App::reset_idle);
 
         with_app(App::reschedule);
+        with_app(App::watch_apps);
+        #[cfg(feature = "trace")]
+        if let Some((exe, ms)) = std::env::var("DIMLY_FRONT").ok().and_then(|v| {
+            let (exe, ms) = v.split_once('=')?;
+            Some((exe.to_owned(), ms.parse::<u64>().ok()?))
+        }) {
+            Timer::single_shot(Duration::from_millis(300), move || {
+                with_app(|a| a.app_in_front(Some((exe, "fake0".into()))))
+            });
+            Timer::single_shot(Duration::from_millis(300 + ms), || {
+                with_app(|a| a.app_in_front(None))
+            });
+        }
         #[cfg(feature = "trace")]
         trace::event(&format!("startup complete={complete}"));
         if !complete {

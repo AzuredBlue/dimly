@@ -38,6 +38,8 @@ pub struct Display {
     /// Stable across restarts; used as the settings key.
     pub id: String,
     pub name: String,
+    /// The GDI name of the monitor it shows, such as \\.\DISPLAY1; empty if unknown.
+    pub monitor: String,
     pub backend: Box<dyn Brightness>,
 }
 
@@ -82,6 +84,7 @@ mod tests {
             .map(|id| Display {
                 id: id.into(),
                 name: String::new(),
+                monitor: String::new(),
                 backend: Box::new(Dummy),
             })
             .collect();

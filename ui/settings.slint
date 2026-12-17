@@ -25,6 +25,11 @@ export struct ScheduleTime {
     sliders: [ScheduleSlider],
 }
 
+export struct AppRule {
+    exe: string,
+    level: int,
+}
+
 export struct Shortcut {
     icon: string,
     title: string,
@@ -299,6 +304,15 @@ export component SettingsWindow inherits Window {
     in-out property <int> new-preset: 50;
     callback preset-added(int);
     callback preset-removed(int);
+    in property <[AppRule]> app-rules;
+    in-out property <bool> app-monitor-only;
+    callback app-monitor-only-toggled(bool);
+    /// "Add an app…", then the running apps without a level.
+    in property <[string]> running-apps: ["Add an app…"];
+    callback apps-requested();
+    callback app-added(string);
+    callback app-changed(int, int);
+    callback app-removed(int);
     callback invert-scroll-toggled(bool);
     in-out property <int> osd-position;
     in-out property <[DisplaySettings]> displays;
@@ -353,6 +367,7 @@ export component SettingsWindow inherits Window {
 
     changed page => {
         if root.recording >= 0 { root.record-requested(-1); }
+        if root.page == 4 { root.apps-requested(); }
     }
 
     keys := FocusScope {
@@ -387,6 +402,7 @@ export component SettingsWindow inherits Window {
                 { icon: "\u{E7F4}", label: "Displays" },
                 { icon: "\u{E823}", label: "Schedule" },
                 { icon: "\u{E765}", label: "Hotkeys" },
+                { icon: "\u{E71D}", label: "Apps" },
             ]: NavItem {
                 icon: item.icon;
                 label: item.label;
@@ -397,8 +413,8 @@ export component SettingsWindow inherits Window {
             NavItem {
                 icon: "\u{E946}";
                 label: "About";
-                selected: root.page == 4;
-                clicked => { root.page = 4; }
+                selected: root.page == 5;
+                clicked => { root.page = 5; }
             }
         }
 
@@ -667,6 +683,59 @@ export component SettingsWindow inherits Window {
         }
 
         if root.page == 4: Page {
+            title: "Apps";
+            Card {
+                Setting {
+                    icon: "\u{E71D}";
+                    title: "Brightness per app";
+                    description: "Set while the app is in front";
+                    Dropdown {
+                        width: 200px;
+                        model: root.running-apps;
+                        current-index: 0;
+                        selected(exe) => {
+                            if self.current-index > 0 {
+                                root.app-added(exe);
+                                root.apps-requested();
+                            }
+                            self.current-index = 0;
+                        }
+                    }
+                }
+                for rule[i] in root.app-rules: VerticalLayout {
+                    Divider { }
+                    SubSetting {
+                        title: rule.exe;
+                        NumberBox {
+                            width: 90px;
+                            minimum: 0;
+                            maximum: 100;
+                            value: rule.level;
+                            edited(v) => { root.app-changed(i, v); }
+                        }
+                        Text { text: "%"; color: Style.text; vertical-alignment: center; }
+                        IconButton {
+                            icon: "\u{E711}";
+                            accessible-label: "Remove app";
+                            clicked => { root.app-removed(i); }
+                        }
+                    }
+                }
+            }
+            Card {
+                Setting {
+                    icon: "\u{E7F4}";
+                    title: "Only the app's display";
+                    description: "Leave the other displays as they are";
+                    Toggle {
+                        checked <=> root.app-monitor-only;
+                        toggled => { root.app-monitor-only-toggled(self.checked); }
+                    }
+                }
+            }
+        }
+
+        if root.page == 5: Page {
             title: "About";
             Card {
                 HorizontalLayout {

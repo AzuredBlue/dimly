@@ -79,6 +79,7 @@ pub fn enumerate() -> (Vec<Display>, bool) {
         .map(|(id, name, panel)| Display {
             id,
             name,
+            monitor: String::new(),
             backend: Box::new(panel),
         })
         .collect();

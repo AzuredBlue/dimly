@@ -13,6 +13,8 @@
 //! DIMLY_JUMP=HH:MM=HH:MM changes the fake clock at the first time, like a change of system time.
 //! DIMLY_EXPAND=<row> opens that flyout row's monitor controls; the snapshot waits for them.
 //! DIMLY_INPUT=<n> then picks its nth input.
+//! DIMLY_FRONT=<exe>=<ms> brings that app to the front on the first fake display after startup,
+//! and away after ms.
 use crate::display::{Brightness, Controls, Display};
 use crate::flyout;
 use crate::ui::{Flyout, Osd};
@@ -60,6 +62,7 @@ pub fn fake_displays() -> Option<(Vec<Display>, bool)> {
         .map(|i| Display {
             id: format!("fake#{i}"),
             name: format!("Fake display {}", i + 1),
+            monitor: format!("fake{i}"),
             backend: Box::new(Fake {
                 index: i,
                 latency,

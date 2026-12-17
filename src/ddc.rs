@@ -160,8 +160,9 @@ impl Drop for Monitor {
     }
 }
 
-/// The displays, and whether every monitor Windows shows got one.
-pub fn enumerate() -> (Vec<Display>, bool, usize) {
+/// The displays, whether every monitor Windows shows got one, and the GDI names of the built-in
+/// panels.
+pub fn enumerate() -> (Vec<Display>, bool, Vec<String>) {
     let mut hmonitors: Vec<HMONITOR> = Vec::new();
     let enumerated = unsafe {
         EnumDisplayMonitors(
@@ -209,6 +210,7 @@ pub fn enumerate() -> (Vec<Display>, bool, usize) {
                     .map(|p| p.name.clone())
                     .filter(|n| !n.is_empty())
                     .unwrap_or(description),
+                monitor: gdi.clone(),
                 backend: Box::new(Monitor {
                     handle: monitor.hPhysicalMonitor,
                     max: None,
@@ -221,8 +223,12 @@ pub fn enumerate() -> (Vec<Display>, bool, usize) {
     complete &= paths
         .iter()
         .all(|p| p.internal || gdis.contains(&p.gdi_device));
-    let internal = paths.iter().filter(|p| p.internal).count();
-    (displays, complete, internal)
+    let internal = paths.iter().filter(|p| p.internal);
+    (
+        displays,
+        complete,
+        internal.map(|p| p.gdi_device.clone()).collect(),
+    )
 }
 
 unsafe extern "system" fn collect(hmonitor: HMONITOR, _: HDC, _: *mut RECT, data: LPARAM) -> BOOL {
@@ -242,7 +248,7 @@ fn physical_monitors(hmonitor: HMONITOR) -> Vec<PHYSICAL_MONITOR> {
     physical
 }
 
-fn gdi_device_name(hmonitor: HMONITOR) -> Option<String> {
+pub fn gdi_device_name(hmonitor: HMONITOR) -> Option<String> {
     let mut info = MONITORINFOEXW::default();
     info.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
     unsafe { GetMonitorInfoW(hmonitor, (&raw mut info).cast()) }
