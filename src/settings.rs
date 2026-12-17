@@ -1,10 +1,12 @@
 use crate::config;
-use crate::ui::{DisplaySettings, SettingsWindow, Style};
+use crate::display::Controls;
+use crate::ui::{DisplayControls, DisplaySettings, SettingsWindow, Style};
 use slint::winit_030::winit::platform::windows::WindowExtWindows;
 use slint::winit_030::winit::window::Icon;
 use slint::winit_030::{EventResult, WinitWindowAccessor};
 use slint::{
-    CloseRequestResponse, ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel,
+    CloseRequestResponse, ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer,
+    VecModel,
 };
 use std::cell::RefCell;
 use std::time::Duration;
@@ -27,6 +29,24 @@ pub fn restyle() {
 
 pub fn set_linked(linked: bool) {
     OPEN.with_borrow(|w| w.iter().for_each(|ui| ui.set_linked(linked)));
+}
+
+/// Shows a display's contrast and volume, once read, on the Displays page.
+pub fn set_controls(id: &str, c: &Controls) {
+    OPEN.with_borrow(|w| {
+        let Some(ui) = w else { return };
+        let model = ui.get_controls();
+        if let Some(i) = model.iter().position(|row| row.id == id) {
+            model.set_row_data(
+                i,
+                DisplayControls {
+                    id: id.into(),
+                    contrast: c.contrast.map_or(-1, |v| v as i32),
+                    volume: c.volume.map_or(-1, |v| v as i32),
+                },
+            );
+        }
+    });
 }
 
 pub struct Preferences {
@@ -114,6 +134,28 @@ pub fn show(
     ui.on_osd_position_changed(move |index| on_osd_position(index as u32));
     ui.on_step_changed(move |v| on_step(v as u32));
     ui.set_displays(ModelRc::new(VecModel::from(displays)));
+    crate::with_app(|a| {
+        let controls = a.entries.iter().map(|e| DisplayControls {
+            id: e.id.as_str().into(),
+            contrast: -1,
+            volume: -1,
+        });
+        ui.set_controls(ModelRc::new(VecModel::from_iter(controls)));
+    });
+    ui.on_controls_requested(|| {
+        crate::with_app(|a| {
+            for e in a.entries.iter().filter(|e| e.controls) {
+                e.worker.read_controls();
+            }
+        })
+    });
+    ui.on_control_changed(|id, code, value| {
+        crate::with_app(|a| {
+            if let Some(e) = a.entries.iter().find(|e| e.id == id.as_str()) {
+                e.worker.set_control(code as u8, value as u32);
+            }
+        })
+    });
     ui.on_autostart_toggled(config::set_autostart);
     ui.on_linked_toggled(on_linked);
     ui.on_display_changed(move |i, d| on_display(i as usize, d));

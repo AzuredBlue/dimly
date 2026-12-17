@@ -14,7 +14,7 @@ external monitors. Dimly hands its memory back to Windows a few seconds after it
 - Click the tray icon for a slider per display; click away or press Esc to close it. With the
   slider focused, the arrow keys, Page Up/Down, Home and End move it.
 - Click a monitor's name in the flyout for its contrast, volume and input source, where the
-  monitor offers them over DDC/CI.
+  monitor offers them over DDC/CI. Contrast and volume are also in Settings → Displays.
 - Point at the settings button in the flyout for quick settings: link the displays, scan for
   displays again, and, after you move a display off its schedule, resume the schedule.
 - In Settings, hold − or + on a number to keep stepping it, or scroll over it.

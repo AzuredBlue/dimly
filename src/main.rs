@@ -420,12 +420,9 @@ fn toggle_panel(row: usize) {
 
 fn on_controls(key: usize) {
     let shown = with_app(|a| {
-        let controls = a
-            .entries
-            .iter()
-            .find(|e| e.key == key)?
-            .worker
-            .take_controls()?;
+        let e = a.entries.iter().find(|e| e.key == key)?;
+        let controls = e.worker.take_controls()?;
+        settings::set_controls(&e.id, &controls);
         let p = a.panel.as_mut().filter(|p| p.keys[0] == key)?;
         let linked = p.shown.linked;
         p.shown = flyout::panel(&controls);

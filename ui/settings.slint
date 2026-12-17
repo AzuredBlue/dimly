@@ -14,6 +14,13 @@ export struct DisplaySettings {
     max: int,
 }
 
+/// A display's contrast and volume as last read, -1 while unknown or where it has none.
+export struct DisplayControls {
+    id: string,
+    contrast: int,
+    volume: int,
+}
+
 export struct ScheduleSlider {
     name: string,
     value: int,
@@ -118,9 +125,34 @@ component ShortcutSetting inherits Setting {
     }
 }
 
+component ControlSetting inherits VerticalLayout {
+    in property <string> title;
+    in property <int> value;
+    callback changed(int);
+    Divider { }
+    SubSetting {
+        title: root.title;
+        slider := ValueSlider {
+            width: 180px;
+            value: root.value;
+            changed(v) => { root.changed(round(v)); }
+        }
+        Text {
+            text: "\{round(slider.value)}%";
+            width: 56px;
+            color: Style.text;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+}
+
 component DisplayCard inherits Card {
     in property <DisplaySettings> display;
+    in property <DisplayControls> controls;
     callback changed(DisplaySettings);
+    /// A VCP code and its new value.
+    callback control-changed(int, int);
 
     function update() {
         root.changed({
@@ -169,6 +201,16 @@ component DisplayCard inherits Card {
             horizontal-alignment: right;
             vertical-alignment: center;
         }
+    }
+    if controls.contrast >= 0: ControlSetting {
+        title: "Contrast";
+        value: controls.contrast;
+        changed(v) => { root.control-changed(18, v); }
+    }
+    if controls.volume >= 0: ControlSetting {
+        title: "Volume";
+        value: controls.volume;
+        changed(v) => { root.control-changed(98, v); }
     }
 }
 
@@ -322,6 +364,10 @@ export component SettingsWindow inherits Window {
     callback step-changed(int);
     callback osd-position-changed(int);
     callback display-changed(int, DisplaySettings);
+    /// Read when the Displays page is shown; one per display, as in `displays`.
+    in property <[DisplayControls]> controls;
+    callback controls-requested();
+    callback control-changed(string, int, int);
     in-out property <bool> idle-on;
     in-out property <int> idle-minutes;
     in-out property <int> idle-level;
@@ -373,6 +419,7 @@ export component SettingsWindow inherits Window {
     changed page => {
         if root.recording >= 0 { root.record-requested(-1); }
         if root.page == 4 { root.apps-requested(); }
+        if root.page == 1 { root.controls-requested(); }
     }
 
     keys := FocusScope {
@@ -582,7 +629,9 @@ export component SettingsWindow inherits Window {
             title: "Displays";
             for d[i] in root.displays: DisplayCard {
                 display: d;
+                controls: root.controls[i];
                 changed(s) => { root.change(i, s); }
+                control-changed(code, v) => { root.control-changed(root.controls[i].id, code, v); }
             }
             if displays.length == 0: Card {
                 Setting {
