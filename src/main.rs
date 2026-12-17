@@ -1072,8 +1072,15 @@ fn main() {
             let (exe, ms) = v.split_once('=')?;
             Some((exe.to_owned(), ms.parse::<u64>().ok()?))
         }) {
+            let front = Some((exe, "fake0".to_owned()));
+            let again = front.clone();
             Timer::single_shot(Duration::from_millis(300), move || {
-                with_app(|a| a.app_in_front(Some((exe, "fake0".into()))))
+                with_app(|a| a.app_in_front(front))
+            });
+            // A change by the user, then the same app in front again, which keeps the change.
+            Timer::single_shot(Duration::from_millis(300 + ms / 2), move || {
+                adjust_all(5);
+                defer(move || with_app(|a| a.app_in_front(again)));
             });
             Timer::single_shot(Duration::from_millis(300 + ms), || {
                 with_app(|a| a.app_in_front(None))

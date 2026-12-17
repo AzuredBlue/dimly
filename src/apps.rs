@@ -4,7 +4,7 @@
 use crate::ui::{AppRule, SettingsWindow};
 use crate::{App, with_app};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
@@ -15,14 +15,16 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MOVESIZEEND, EnumWindows, GW_OWNER, GetForegroundWindow,
-    GetWindow, GetWindowTextLengthW, GetWindowThreadProcessId, IsWindowVisible,
-    WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
+    EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MOVESIZEEND, EnumWindows, GW_OWNER, GetClassNameW,
+    GetForegroundWindow, GetWindow, GetWindowTextLengthW, GetWindowThreadProcessId,
+    IsWindowVisible, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
 };
 use windows::core::{BOOL, PWSTR};
 
 thread_local! {
     static HOOKS: Cell<Option<[HWINEVENTHOOK; 2]>> = const { Cell::new(None) };
+    /// The exe name and monitor of the last app in front, other than Dimly and the taskbar.
+    static FRONT: RefCell<Option<(String, String)>> = const { RefCell::new(None) };
 }
 
 impl App {
@@ -43,14 +45,26 @@ impl App {
                 let _ = unsafe { UnhookWinEvent(hook) };
             }
         }
-        self.app_in_front(in_front());
+        if let Some(front) = in_front() {
+            FRONT.set(front);
+        }
+        self.hold_front();
     }
 
-    /// `front` is the exe name and monitor of the foreground window.
+    /// Holds the displays for `front`, the exe name and monitor of the app now in front. The same
+    /// app coming back, as after the flyout, does not undo a change the user made meanwhile.
     pub fn app_in_front(&mut self, front: Option<(String, String)>) {
-        let hold = front.and_then(|(exe, monitor)| {
-            let rule = self.config.apps.iter().find(|r| r.0 == exe)?;
-            Some((monitor, rule.1))
+        if FRONT.with_borrow(|f| *f != front) {
+            FRONT.set(front);
+            self.hold_front();
+        }
+    }
+
+    fn hold_front(&mut self) {
+        let hold = FRONT.with_borrow(|front| {
+            let (exe, monitor) = front.as_ref()?;
+            let rule = self.config.apps.iter().find(|r| r.0 == *exe)?;
+            Some((monitor.clone(), rule.1))
         });
         #[cfg(feature = "trace")]
         crate::trace::event(&format!("app hold {hold:?}"));
@@ -101,17 +115,34 @@ unsafe extern "system" fn changed(
     _: u32,
     _: u32,
 ) {
-    let front = in_front();
     // The hook can run while the app is borrowed.
-    crate::defer(move || with_app(|a| a.app_in_front(front)));
+    if let Some(front) = in_front() {
+        crate::defer(move || with_app(|a| a.app_in_front(front)));
+    }
 }
 
-/// The exe name and monitor of the foreground window.
-fn in_front() -> Option<(String, String)> {
+/// The exe name and monitor of the foreground window, or `None` for Dimly and the taskbar, which
+/// leave the hold as it is: clicking the tray icon makes the taskbar the foreground window.
+fn in_front() -> Option<Option<(String, String)>> {
     let hwnd = unsafe { GetForegroundWindow() };
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+    let mut class = [0u16; 64];
+    let len = unsafe { GetClassNameW(hwnd, &mut class) } as usize;
+    let class = String::from_utf16_lossy(&class[..len]);
+    if pid == unsafe { GetCurrentProcessId() } || TASKBAR.contains(&class.as_str()) {
+        return None;
+    }
     let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
-    Some((exe(hwnd)?, crate::ddc::gdi_device_name(monitor)?))
+    Some(exe(hwnd).zip(crate::ddc::gdi_device_name(monitor)))
 }
+
+const TASKBAR: [&str; 4] = [
+    "Shell_TrayWnd",
+    "Shell_SecondaryTrayWnd",
+    "NotifyIconOverflowWindow",
+    "TopLevelWindowForOverflowXamlIsland",
+];
 
 /// The lowercase file name of the program that owns `hwnd`.
 fn exe(hwnd: HWND) -> Option<String> {

@@ -11,10 +11,11 @@
 //! DIMLY_CLOCK=HH:MM gives the schedule a fake clock starting then; DIMLY_CLOCK_SCALE=N runs it
 //! N times as fast. DIMLY_MANUAL=HH:MM=value sets the first flyout row as the user would.
 //! DIMLY_JUMP=HH:MM=HH:MM changes the fake clock at the first time, like a change of system time.
-//! DIMLY_EXPAND=<row> opens that flyout row's monitor controls; the snapshot waits for them.
+//! DIMLY_EXPAND=<row>[@ms] opens that flyout row's monitor controls, after ms; the snapshot waits
+//! for them.
 //! DIMLY_INPUT=<n> then picks its nth input.
 //! DIMLY_FRONT=<exe>=<ms> brings that app to the front on the first fake display after startup,
-//! and away after ms.
+//! steps every row by 5 halfway, brings it to the front again, and takes it away after ms.
 use crate::display::{Brightness, Controls, Display};
 use crate::flyout;
 use crate::ui::{Flyout, Osd};
@@ -277,13 +278,16 @@ pub fn shown(start: Instant, ui: Weak<Flyout>) {
             "open {:.1} ms visible={visible:?}",
             start.elapsed().as_secs_f64() * 1000.0
         ));
-        let expand = std::env::var("DIMLY_EXPAND")
-            .ok()
-            .and_then(|r| r.parse().ok());
+        let var = std::env::var("DIMLY_EXPAND").unwrap_or_default();
+        let (row, after) = var.split_once('@').unwrap_or((&var, "0"));
+        let expand: Option<usize> = row.parse().ok();
+        let after = after.parse().unwrap_or(0);
         if let Some(row) = expand {
-            crate::toggle_panel(row);
+            Timer::single_shot(Duration::from_millis(after), move || {
+                crate::toggle_panel(row)
+            });
         }
-        let delay = Duration::from_millis(if expand.is_some() { 500 } else { 0 });
+        let delay = Duration::from_millis(if expand.is_some() { after + 500 } else { 0 });
         let ui = flyout.as_weak();
         Timer::single_shot(delay, move || {
             let Some(flyout) = ui.upgrade() else { return };
