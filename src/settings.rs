@@ -17,6 +17,11 @@ pub fn is_open() -> bool {
     OPEN.with_borrow(Option::is_some)
 }
 
+/// Applies a new accent colour to the open window.
+pub fn restyle() {
+    OPEN.with_borrow(|w| w.iter().for_each(|ui| crate::ui::style(ui.global::<Style>())));
+}
+
 pub struct Preferences {
     pub linked: bool,
     pub step: u32,
@@ -67,6 +72,11 @@ pub fn show(
             a.config.material = on;
             a.config.save();
         });
+    });
+    ui.on_check_updates(|| unsafe {
+        use windows::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+        let url = windows::core::w!("https://github.com/AzuredBlue/dimly/releases");
+        ShellExecuteW(None, windows::core::w!("open"), url, None, None, SW_SHOWNORMAL);
     });
     ui.set_invert_scroll(prefs.invert_scroll);
     ui.on_invert_scroll_toggled(|invert| {

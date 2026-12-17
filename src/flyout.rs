@@ -29,6 +29,10 @@ pub fn is_open() -> bool {
     OPEN.with_borrow(Option::is_some)
 }
 
+pub fn restyle() {
+    OPEN.with_borrow(|o| o.iter().for_each(|o| crate::ui::style(o.ui.global::<Style>())));
+}
+
 pub fn show(rows: Rc<VecModel<Row>>, step: i32, anchor: Option<RECT>, callbacks: Callbacks) {
     if is_open() {
         return;

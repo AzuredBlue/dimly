@@ -45,6 +45,7 @@ pub struct Hotkey {
 pub enum Action {
     Up,
     Down,
+    Off,
 }
 
 impl Action {
@@ -52,6 +53,7 @@ impl Action {
         match self {
             Action::Up => "up",
             Action::Down => "down",
+            Action::Off => "off",
         }
     }
 }
@@ -195,6 +197,7 @@ impl Config {
                     let action = match action {
                         "up" => Action::Up,
                         "down" => Action::Down,
+                        "off" => Action::Off,
                         _ => continue,
                     };
                     let Ok(modifiers) = modifiers.parse() else {

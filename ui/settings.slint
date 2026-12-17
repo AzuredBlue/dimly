@@ -26,6 +26,8 @@ export struct ScheduleTime {
 }
 
 export struct Shortcut {
+    icon: string,
+    title: string,
     /// Empty when not set.
     keys: string,
     error: string,
@@ -292,6 +294,7 @@ export component SettingsWindow inherits Window {
     in-out property <bool> invert-scroll;
     in-out property <bool> material;
     callback material-toggled(bool);
+    callback check-updates();
     callback invert-scroll-toggled(bool);
     in-out property <int> osd-position;
     in-out property <[DisplaySettings]> displays;
@@ -318,7 +321,6 @@ export component SettingsWindow inherits Window {
     callback time-removed(int);
     callback time-selected(int, int);
     callback value-set(int, int, int);
-    /// Up, then down.
     in property <[Shortcut]> shortcuts;
     /// The shortcut being recorded, or -1.
     in property <int> recording: -1;
@@ -615,22 +617,16 @@ export component SettingsWindow inherits Window {
         if root.page == 3: Page {
             title: "Hotkeys";
             Card {
-                ShortcutSetting {
-                    icon: "\u{E706}";
-                    title: "Increase brightness";
-                    shortcut: root.shortcuts[0];
-                    recording: root.recording == 0;
-                    record => { root.record(root.recording == 0 ? -1 : 0); }
-                    cleared => { root.shortcut-cleared(0); }
-                }
-                Divider { }
-                ShortcutSetting {
-                    icon: "\u{EC8A}";
-                    title: "Decrease brightness";
-                    shortcut: root.shortcuts[1];
-                    recording: root.recording == 1;
-                    record => { root.record(root.recording == 1 ? -1 : 1); }
-                    cleared => { root.shortcut-cleared(1); }
+                for s[i] in root.shortcuts: VerticalLayout {
+                    if i > 0: Divider { }
+                    ShortcutSetting {
+                        icon: s.icon;
+                        title: s.title;
+                        shortcut: s;
+                        recording: root.recording == i;
+                        record => { root.record(root.recording == i ? -1 : i); }
+                        cleared => { root.shortcut-cleared(i); }
+                    }
                 }
             }
         }
@@ -648,6 +644,7 @@ export component SettingsWindow inherits Window {
                     }
                     VerticalLayout {
                         alignment: center;
+                        horizontal-stretch: 1;
                         Text {
                             text: "Dimly";
                             font-size: 20px;
@@ -657,6 +654,13 @@ export component SettingsWindow inherits Window {
                         Text {
                             text: "Version \{root.version}";
                             color: Style.secondary;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        PushButton {
+                            text: "Check for updates";
+                            clicked => { root.check-updates(); }
                         }
                     }
                 }

@@ -74,6 +74,7 @@ const WM_WHEEL: u32 = WM_APP + 4;
 const WM_HOOK_TEST: u32 = WM_APP + 5;
 const ID_SETTINGS: usize = 1;
 const ID_EXIT: usize = 2;
+const ID_OFF: usize = 3;
 
 struct Entry {
     /// Tags this entry's worker messages. Never reused, unlike indices, so a message from a
@@ -443,6 +444,27 @@ fn scroll(notches: i32) {
     adjust_all(notches * with_app(|a| a.config.wheel_step()));
 }
 
+/// Delayed, so the release of the hotkey or click does not wake the displays straight away.
+fn turn_off_displays() {
+    Timer::single_shot(Duration::from_millis(500), || {
+        #[cfg(feature = "trace")]
+        trace::event("displays off");
+        #[cfg(not(feature = "trace"))]
+        unsafe {
+            let (command, off) = (WPARAM(SC_MONITORPOWER as usize), LPARAM(2));
+            let _ = PostMessageW(Some(HWND_BROADCAST), WM_SYSCOMMAND, command, off);
+        }
+    });
+}
+
+/// Applies a new accent colour to the open windows.
+fn restyle() {
+    settings::restyle();
+    flyout::restyle();
+    #[cfg(feature = "trace")]
+    trace::event("restyled");
+}
+
 fn adjust_all(delta: i32) {
     with_app(|a| {
         let groups = a.groups();
@@ -654,6 +676,7 @@ fn theme_menu(hwnd: HWND) {
 fn show_menu(hwnd: HWND) {
     unsafe {
         let Ok(menu) = CreatePopupMenu() else { return };
+        let _ = AppendMenuW(menu, MF_STRING, ID_OFF, w!("Turn off displays"));
         let _ = AppendMenuW(menu, MF_STRING, ID_SETTINGS, w!("Settings"));
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
         let _ = AppendMenuW(menu, MF_STRING, ID_EXIT, w!("Exit"));
@@ -674,6 +697,7 @@ fn show_menu(hwnd: HWND) {
         let _ = PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0));
         match cmd.0 as usize {
             ID_SETTINGS => defer(open_settings),
+            ID_OFF => turn_off_displays(),
             ID_EXIT => {
                 let _ = slint::quit_event_loop();
             }
@@ -790,7 +814,9 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
         }
         // Deferred: it can arrive while the app is borrowed.
         WM_TIMECHANGE => defer(|| with_app(App::reschedule)),
+        WM_DWMCOLORIZATIONCOLORCHANGED => defer(restyle),
         WM_SETTINGCHANGE if tray::is_theme_change(lp) => {
+            defer(restyle);
             theme_menu(hwnd);
             TRAY.with_borrow(|t| t.iter().for_each(Tray::refresh));
         }

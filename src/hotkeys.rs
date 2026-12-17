@@ -7,6 +7,13 @@ use std::cell::{Cell, RefCell};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 
+/// The actions on the Hotkeys page, in order, with their icon and title.
+const ACTIONS: [(Action, &str, &str); 3] = [
+    (Action::Up, "\u{E706}", "Increase brightness"),
+    (Action::Down, "\u{EC8A}", "Decrease brightness"),
+    (Action::Off, "\u{E7F4}", "Turn off displays"),
+];
+
 const IN_USE: &str = "In use by another app";
 const USED_BY_OTHER: &str = "Used by the other shortcut";
 
@@ -96,6 +103,7 @@ pub fn pressed(id: usize) {
     match action {
         Some(Action::Up) => crate::adjust_all(crate::with_app(|a| a.config.step as i32)),
         Some(Action::Down) => crate::adjust_all(-crate::with_app(|a| a.config.step as i32)),
+        Some(Action::Off) => crate::turn_off_displays(),
         None => {}
     }
 }
@@ -124,7 +132,7 @@ pub fn bind(ui: &SettingsWindow) {
 }
 
 fn action(row: i32) -> Action {
-    if row == 0 { Action::Up } else { Action::Down }
+    ACTIONS[row as usize].0
 }
 
 /// Starts recording the shortcut in `row`, or stops recording if -1. Hotkeys are off while
@@ -202,7 +210,7 @@ fn used_by_other(config: &Config, action: Action, shortcut: (u32, u32)) -> bool 
 
 /// Shows each action's shortcut, with `error` or why it is not registered.
 fn refresh(ui: &SettingsWindow, config: &Config, error: Option<(Action, &str)>) {
-    let rows = [Action::Up, Action::Down].map(|action| {
+    let rows = ACTIONS.map(|(action, icon, title)| {
         let hotkey = config.hotkeys.iter().find(|h| h.action == action);
         let failed = FAILED.with_borrow(|f| f.contains(&action));
         let message = match (error, hotkey) {
@@ -214,6 +222,8 @@ fn refresh(ui: &SettingsWindow, config: &Config, error: Option<(Action, &str)>) 
             _ => "",
         };
         Shortcut {
+            icon: icon.into(),
+            title: title.into(),
             keys: hotkey.map_or_else(Default::default, |h| label(h.modifiers, h.vk).into()),
             error: message.into(),
         }
