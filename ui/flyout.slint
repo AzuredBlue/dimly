@@ -13,6 +13,8 @@ export struct Row {
 /// A monitor's other controls; -1 where it has none.
 export struct MonitorControls {
     loading: bool,
+    /// For all linked displays, whose inputs are switched one by one.
+    linked: bool,
     contrast: int,
     volume: int,
     inputs: [string],
@@ -97,8 +99,8 @@ component DisplayRow inherits VerticalLayout {
 component ControlLine inherits HorizontalLayout {
     in property <string> label;
     out property <length> label-width: 64px;
-    in property <bool> loading;
     in property <bool> supported;
+    in property <string> note;
     height: Style.control-height;
     spacing: 12px;
     Text {
@@ -108,7 +110,7 @@ component ControlLine inherits HorizontalLayout {
         vertical-alignment: center;
     }
     if !root.supported: Text {
-        text: root.loading ? "…" : "Not supported";
+        text: root.note;
         horizontal-stretch: 1;
         color: Style.secondary;
         vertical-alignment: center;
@@ -120,13 +122,14 @@ component ControlLine inherits HorizontalLayout {
 component MonitorPanel inherits VerticalLayout {
     in property <MonitorControls> controls;
     in property <length> line-width;
+    property <string> unsupported: root.controls.loading ? "…" : "Not supported";
     callback changed(int, int);
     callback input-selected(int);
     height: Style.panel-height;
     spacing: 8px;
     ControlLine {
         label: "Contrast";
-        loading: root.controls.loading;
+        note: root.unsupported;
         supported: root.controls.contrast >= 0;
         if root.controls.contrast >= 0: ValueSlider {
             value: root.controls.contrast;
@@ -135,7 +138,7 @@ component MonitorPanel inherits VerticalLayout {
     }
     ControlLine {
         label: "Volume";
-        loading: root.controls.loading;
+        note: root.unsupported;
         supported: root.controls.volume >= 0;
         if root.controls.volume >= 0: ValueSlider {
             value: root.controls.volume;
@@ -144,7 +147,7 @@ component MonitorPanel inherits VerticalLayout {
     }
     input := ControlLine {
         label: "Input";
-        loading: root.controls.loading;
+        note: root.controls.linked && !root.controls.loading ? "Unlink displays to switch" : root.unsupported;
         supported: root.controls.inputs.length > 0;
         if root.controls.inputs.length > 0: Segmented {
             horizontal-stretch: 1;

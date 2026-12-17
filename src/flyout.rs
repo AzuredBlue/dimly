@@ -177,6 +177,7 @@ pub fn panel(c: &Controls) -> MonitorControls {
             .input
             .and_then(|v| c.inputs.iter().position(|&i| i == v))
             .map_or(-1, |i| i as i32),
+        ..Default::default()
     }
 }
 

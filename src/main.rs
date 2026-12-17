@@ -99,7 +99,8 @@ struct Entry {
 /// The monitor controls shown under a flyout row.
 struct Panel {
     row: usize,
-    key: usize,
+    /// The row's monitors with controls; the first one's levels are shown, and changes go to all.
+    keys: Vec<usize>,
     /// The MCCS codes of the inputs shown.
     inputs: Vec<u32>,
     shown: MonitorControls,
@@ -172,7 +173,7 @@ impl App {
             value: value.unwrap_or(0) as i32,
             ready: value.is_some() && group.iter().any(|&i| !self.hung(i) && !dead(i)),
             failed: group.iter().all(|&i| dead(i)),
-            controls: matches!(group, [i] if self.entries[*i].controls),
+            controls: group.iter().any(|&i| self.entries[i].controls),
         }
     }
 
@@ -325,8 +326,7 @@ fn open_flyout() {
                         display::VCP_CONTRAST => p.shown.contrast = value as i32,
                         _ => p.shown.volume = value as i32,
                     }
-                    let key = p.key;
-                    if let Some(e) = a.entries.iter().find(|e| e.key == key) {
+                    for e in a.entries.iter().filter(|e| p.keys.contains(&e.key)) {
                         e.worker.set_control(code, value);
                     }
                 })
@@ -362,18 +362,23 @@ fn open_flyout() {
 fn toggle_panel(row: usize) {
     let loading = with_app(|a| {
         let open = a.panel.take().is_some_and(|p| p.row == row);
-        let &[i] = a.groups.get(row)?.as_slice() else {
-            return None;
-        };
-        let e = &a.entries[i];
-        if open || !e.controls {
+        let group = a.groups.get(row)?;
+        let entries: Vec<&Entry> = group
+            .iter()
+            .map(|&i| &a.entries[i])
+            .filter(|e| e.controls)
+            .collect();
+        if open || entries.is_empty() {
             return None;
         }
-        e.worker.read_controls();
-        let shown = flyout::loading();
+        for e in &entries {
+            e.worker.read_controls();
+        }
+        let mut shown = flyout::loading();
+        shown.linked = group.len() > 1;
         a.panel = Some(Panel {
             row,
-            key: e.key,
+            keys: entries.iter().map(|e| e.key).collect(),
             inputs: Vec::new(),
             shown: shown.clone(),
         });
@@ -393,9 +398,16 @@ fn on_controls(key: usize) {
             .find(|e| e.key == key)?
             .worker
             .take_controls()?;
-        let p = a.panel.as_mut().filter(|p| p.key == key)?;
+        let p = a.panel.as_mut().filter(|p| p.keys[0] == key)?;
+        let linked = p.shown.linked;
         p.shown = flyout::panel(&controls);
-        p.inputs = controls.inputs;
+        p.shown.linked = linked;
+        if linked {
+            p.shown.inputs = Default::default();
+            p.shown.input = -1;
+        } else {
+            p.inputs = controls.inputs;
+        }
         Some((p.row, p.shown.clone()))
     });
     if let Some((row, shown)) = shown {
@@ -407,7 +419,7 @@ fn select_input(row: usize, n: usize) {
     let shown = with_app(|a| {
         let p = a.panel.as_mut().filter(|p| p.row == row)?;
         let code = *p.inputs.get(n)?;
-        let e = a.entries.iter().find(|e| e.key == p.key)?;
+        let e = a.entries.iter().find(|e| [e.key] == *p.keys)?;
         e.worker.set_control(display::VCP_INPUT, code);
         p.shown.input = n as i32;
         Some(p.shown.clone())
