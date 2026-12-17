@@ -1,6 +1,6 @@
 import { Palette } from "std-widgets.slint";
 
-/// The look of the flyout and overlay: Windows 11, or Material 3 Expressive with a tonal scheme
+/// The look of the flyout, overlay and settings: Windows 11, or Material 3 Expressive with a tonal scheme
 /// derived from the Windows accent colour. Layouts use these values and never test the style.
 export global Style {
     in property <bool> material;
@@ -18,6 +18,10 @@ export global Style {
     out property <color> on-primary: tone(hue, chroma, dark ? 20 : 100);
     out property <color> secondary-container: tone(hue, chroma * 0.4, dark ? 30 : 90);
     out property <color> on-secondary-container: tone(hue, chroma * 0.4, dark ? 90 : 10);
+    out property <color> primary-container: tone(hue, chroma, dark ? 30 : 90);
+    out property <color> on-primary-container: tone(hue, chroma, dark ? 90 : 10);
+    out property <color> surface-highest: tone(hue, chroma * 0.12, dark ? 24 : 88);
+    out property <color> outline: tone(hue, chroma * 0.2, dark ? 60 : 50);
 
     out property <color> background: material ? tone(hue, chroma * 0.12, dark ? 12 : 94) : dark ? #2c2c2c : #f3f3f3;
     out property <color> text: material ? tone(hue, chroma * 0.06, dark ? 90 : 10) : Palette.foreground;
@@ -50,4 +54,33 @@ export global Style {
     out property <length> osd-pad: material ? 12px : 10px;
     out property <length> osd-gap: material ? 8px : 4px;
     out property <length> osd-row: material ? 24px : 22px;
+
+    // Settings: groups of rows are cards with dividers on Windows, and tiles split by gaps on Material.
+    out property <color> window: material ? tone(hue, chroma * 0.12, dark ? 6 : 94) : dark ? #202020 : #f3f3f3;
+    out property <color> card: material ? tone(hue, chroma * 0.12, dark ? 16 : 99) : dark ? #2b2b2b : #fbfbfb;
+    out property <color> stroke: material ? window : dark ? #1d1d1d : #e5e5e5;
+    out property <color> hover: material ? text.with-alpha(0.08) : dark ? #ffffff0f : #0000000a;
+    out property <color> pressed: material ? text.with-alpha(0.1) : dark ? #ffffff0a : #00000006;
+    out property <color> error: material ? (dark ? #ffb4ab : #ba1a1a) : dark ? #ff99a4 : #c42b1c;
+    out property <color> menu: tone(hue, chroma * 0.12, dark ? 22 : 97);
+    out property <length> card-radius: material ? 24px : 6px;
+    out property <length> card-border: material ? 0px : 1px;
+    out property <length> joined-radius: material ? 4px : 6px;
+    out property <length> divider: material ? 3px : 1px;
+    out property <length> tile-break: material ? 3px : 0px;
+    out property <length> group-gap: material ? 16px : 4px;
+    out property <length> joined-gap: material ? 3px : 4px;
+    out property <length> setting-height: material ? 72px : 64px;
+    out property <length> setting-icon: material ? 40px : 20px;
+    out property <length> sub-indent: material ? 72px : 52px;
+    out property <length> sub-height: material ? 56px : 48px;
+    out property <length> icon-button: material ? 40px : 32px;
+    out property <length> nav-height: material ? 48px : 36px;
+    out property <length> page-title-size: material ? 36px : 28px;
+    out property <int> page-title-weight: material ? 400 : 600;
+    out property <length> page-title-gap: material ? 0px : 12px;
+    out property <length> heading-size: material ? 16px : 14px;
+    out property <color> heading-color: material ? primary : text;
+    out property <length> schedule-pad: material ? 12px : 6px;
+    out property <length> schedule-row: material ? 32px : 22px;
 }

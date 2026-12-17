@@ -1,4 +1,4 @@
-import { Slider } from "std-widgets.slint";
+import { Slider, Switch, Button, ComboBox, SpinBox, LineEdit, Palette } from "std-widgets.slint";
 import { Style } from "style.slint";
 
 export component Icon inherits Text {
@@ -6,6 +6,20 @@ export component Icon inherits Text {
     font-size: 16px;
     vertical-alignment: center;
     horizontal-alignment: center;
+}
+
+/// A keyboard focus ring around the parent, M3 style.
+component FocusRing {
+    in property <length> radius;
+    Rectangle {
+        x: -3px;
+        y: -3px;
+        width: root.width + 6px;
+        height: root.height + 6px;
+        border-radius: root.radius + 3px;
+        border-width: 2px;
+        border-color: Style.secondary;
+    }
 }
 
 /// On Material it is round at rest, squarer while pressed, and the gear turns on hover.
@@ -37,8 +51,12 @@ component ExpressiveSlider {
     in property <bool> enabled: true;
     in property <length> track: 40px;
     in property <bool> icon: true;
+    in property <bool> focused;
+    in property <float> minimum: 0;
+    in property <float> maximum: 100;
     in-out property <float> value;
     callback changed(int);
+    callback released();
 
     property <length> gap: 6px;
     property <length> handle-width: ta.pressed ? 2px : 4px;
@@ -46,15 +64,20 @@ component ExpressiveSlider {
     property <length> inner-radius: root.track * 0.2;
     property <length> travel: root.width - 4px;
     // Wheel steps glide; dragging follows the pointer directly.
-    property <length> cx: 2px + root.travel * root.value / 100;
+    property <length> cx: 2px + root.travel * (root.value - root.minimum) / (root.maximum - root.minimum);
     animate cx { duration: ta.pressed ? 0ms : 140ms; easing: ease-out; }
     property <length> active-end: root.cx - root.handle-width / 2 - root.gap;
     property <length> inactive-start: root.cx + root.handle-width / 2 + root.gap;
     min-height: root.track + 12px;
     opacity: root.enabled ? 1 : 0.38;
 
+    public function step(by: int) {
+        root.set(root.value + by);
+        root.released();
+    }
+
     function set(v: float) {
-        let n = clamp(round(v), 0, 100);
+        let n = clamp(round(v), root.minimum, root.maximum);
         if n != root.value {
             root.value = n;
             root.changed(n);
@@ -111,18 +134,22 @@ component ExpressiveSlider {
         height: root.track + 12px;
         border-radius: root.handle-width / 2;
         background: Style.primary;
+        if root.focused: FocusRing { radius: 2px; }
     }
 
     ta := TouchArea {
         enabled: root.enabled;
         pointer-event(event) => {
             if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
-                root.set((self.mouse-x - 2px) / root.travel * 100);
+                root.set(root.minimum + (self.mouse-x - 2px) / root.travel * (root.maximum - root.minimum));
+            }
+            if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
+                root.released();
             }
         }
         moved => {
             if self.pressed {
-                root.set((self.mouse-x - 2px) / root.travel * 100);
+                root.set(root.minimum + (self.mouse-x - 2px) / root.travel * (root.maximum - root.minimum));
             }
         }
     }
@@ -184,6 +211,1110 @@ export component LevelBar {
             width: parent.width * root.value / 100;
             border-radius: 2px;
             background: Style.accent;
+        }
+    }
+}
+
+/// A group of setting rows: a bordered card on Windows; on Material, tiles with large outer corners.
+export component Card inherits Rectangle {
+    // Set where the card continues a group above or below, which gives that edge small corners.
+    in property <bool> joined-top;
+    in property <bool> joined-bottom;
+    border-top-left-radius: root.joined-top ? Style.joined-radius : Style.card-radius;
+    border-top-right-radius: self.border-top-left-radius;
+    border-bottom-left-radius: root.joined-bottom ? Style.joined-radius : Style.card-radius;
+    border-bottom-right-radius: self.border-bottom-left-radius;
+    background: Style.card;
+    border-width: Style.card-border;
+    border-color: Style.stroke;
+    VerticalLayout {
+        @children
+    }
+}
+
+/// Window colour in a tile's inner corner, around a quarter circle of tile colour.
+component Notch inherits Rectangle {
+    in property <bool> right;
+    in property <bool> below;
+    width: Style.joined-radius;
+    height: self.width;
+    clip: true;
+    background: Style.window;
+    Rectangle {
+        x: root.right ? -root.width : 0;
+        y: root.below ? 0 : -root.width;
+        width: 2 * root.width;
+        height: self.width;
+        border-radius: root.width;
+        background: Style.card;
+    }
+}
+
+/// A line between rows on Windows; on Material, a gap that splits them into tiles.
+export component Divider inherits Rectangle {
+    height: Style.divider;
+    background: Style.stroke;
+    if Style.material: Notch { x: 0; y: -self.height; }
+    if Style.material: Notch { x: parent.width - self.width; y: -self.height; right: true; }
+    if Style.material: Notch { x: 0; y: parent.height; below: true; }
+    if Style.material: Notch { x: parent.width - self.width; y: parent.height; right: true; below: true; }
+}
+
+/// Splits rows into tiles on Material; nothing on Windows.
+export component TileBreak inherits Divider {
+    height: Style.tile-break;
+}
+
+/// A setting's leading icon; on Material it sits on a scalloped shape.
+export component RowIcon {
+    in property <string> icon;
+    width: Style.setting-icon;
+    if !Style.material: Text {
+        width: 100%;
+        height: 100%;
+        text: root.icon;
+        font-family: "Segoe Fluent Icons";
+        font-size: 18px;
+        vertical-alignment: center;
+    }
+    if Style.material: Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: 40px;
+        Path {
+            viewbox-width: 40;
+            viewbox-height: 40;
+            fill: Style.primary-container;
+            commands: "M20 0 L21.2 0.2 L22.2 0.8 L23.2 1.6 L24.2 2.4 L25 3.2 L25.9 3.7 L27 3.9 L28.1 3.9 L29.3 3.8 L30.6 3.8 L31.8 4.1 L32.9 4.7 L33.6 5.6 L34.1 6.7 L34.3 8 L34.5 9.2 L34.7 10.4 L35.1 11.3 L35.7 12.1 L36.6 12.9 L37.6 13.6 L38.5 14.5 L39.3 15.4 L39.7 16.5 L39.7 17.7 L39.3 18.9 L38.7 20 L38 21 L37.4 22 L37.1 23 L37.1 24 L37.3 25.2 L37.6 26.4 L37.8 27.7 L37.7 28.9 L37.3 30 L36.6 30.9 L35.5 31.6 L34.3 32 L33.1 32.4 L32 32.8 L31.2 33.3 L30.5 34.1 L29.9 35.1 L29.3 36.2 L28.7 37.3 L27.9 38.2 L26.8 38.8 L25.7 39 L24.5 38.8 L23.2 38.4 L22.1 37.9 L21 37.5 L20 37.4 L19 37.5 L17.9 37.9 L16.8 38.4 L15.5 38.8 L14.3 39 L13.2 38.8 L12.1 38.2 L11.3 37.3 L10.7 36.2 L10.1 35.1 L9.5 34.1 L8.8 33.3 L8 32.8 L6.9 32.4 L5.7 32 L4.5 31.6 L3.4 30.9 L2.7 30 L2.3 28.9 L2.2 27.7 L2.4 26.4 L2.7 25.2 L2.9 24 L2.9 23 L2.6 22 L2 21 L1.3 20 L0.7 18.9 L0.3 17.7 L0.3 16.5 L0.7 15.4 L1.5 14.5 L2.4 13.6 L3.4 12.9 L4.3 12.1 L4.9 11.3 L5.3 10.4 L5.5 9.2 L5.7 8 L5.9 6.7 L6.4 5.6 L7.1 4.7 L8.2 4.1 L9.4 3.8 L10.7 3.8 L11.9 3.9 L13 3.9 L14.1 3.7 L15 3.2 L15.8 2.4 L16.8 1.6 L17.8 0.8 L18.8 0.2 Z";
+        }
+        Icon {
+            text: root.icon;
+            font-size: 20px;
+            color: Style.on-primary-container;
+        }
+    }
+}
+
+component M3Switch {
+    in property <bool> enabled: true;
+    in-out property <bool> checked;
+    callback toggled;
+    accessible-role: switch;
+    accessible-enabled: root.enabled;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.toggle(); }
+    forward-focus: fs;
+    opacity: root.enabled ? 1 : 0.38;
+
+    function toggle() {
+        if root.enabled {
+            root.checked = !root.checked;
+            root.toggled();
+        }
+    }
+
+    track := Rectangle {
+        y: (parent.height - self.height) / 2;
+        width: 52px;
+        height: 32px;
+        border-radius: 16px;
+        background: root.checked ? Style.primary : Style.surface-highest;
+        border-width: root.checked ? 0 : 2px;
+        border-color: Style.outline;
+        animate background { duration: 150ms; easing: ease; }
+        if fs.has-focus: FocusRing { radius: 16px; }
+        Rectangle {
+            property <length> size: ta.pressed ? 28px : root.checked ? 24px : 16px;
+            x: (root.checked ? 36px : 16px) - self.size / 2;
+            y: (parent.height - self.size) / 2;
+            width: self.size;
+            height: self.size;
+            border-radius: self.size / 2;
+            background: root.checked
+                ? (ta.has-hover || ta.pressed ? Style.primary-container : Style.on-primary)
+                : (ta.has-hover || ta.pressed ? Style.secondary : Style.outline);
+            animate x, y, width, height, border-radius { duration: 300ms; easing: ease-out-back; }
+            animate background { duration: 150ms; easing: ease; }
+            Icon {
+                text: "\u{E73E}";
+                font-size: 14px;
+                color: Style.on-primary-container;
+                opacity: root.checked ? 1 : 0;
+                animate opacity { duration: 150ms; easing: ease; }
+            }
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.toggle(); }
+    }
+    fs := FocusScope {
+        x: 0;
+        width: 0;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == Key.Space || event.text == Key.Return {
+                root.toggle();
+                return accept;
+            }
+            reject
+        }
+    }
+}
+
+/// An on/off switch: Windows 11, or the M3 switch with a handle that grows and shows a check.
+export component Toggle {
+    in property <bool> enabled: true;
+    in-out property <bool> checked;
+    callback toggled;
+    // The switches sit inside conditionals, which hide their own size from the layout.
+    min-width: Style.material ? 52px : 40px;
+    min-height: Style.material ? 32px : 20px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    if Style.material: M3Switch {
+        width: 100%;
+        height: 100%;
+        enabled: root.enabled;
+        checked <=> root.checked;
+        toggled => { root.toggled(); }
+    }
+    if !Style.material: Switch {
+        width: 100%;
+        height: 100%;
+        enabled: root.enabled;
+        checked <=> root.checked;
+        toggled => { root.toggled(); }
+    }
+}
+
+/// Picks one of a few options: a Windows segmented control, or an M3 Expressive connected button group.
+export component Segmented inherits VerticalLayout {
+    in property <[string]> model;
+    in property <int> current-index;
+    callback selected(int);
+    alignment: center;
+
+    function select(i: int) {
+        if i != root.current-index && i >= 0 && i < root.model.length {
+            root.selected(i);
+        }
+    }
+
+    Rectangle {
+        height: Style.material ? 40px : 32px;
+        border-radius: Style.material ? 20px : 4px;
+        background: Style.material ? transparent : Palette.control-background;
+        border-width: Style.material ? 0 : 1px;
+        border-color: Palette.border;
+        accessible-role: radio-group;
+        if fs.has-focus: FocusRing { radius: parent.border-radius; }
+        HorizontalLayout {
+            padding: Style.material ? 0 : 1px;
+            spacing: Style.material ? 2px : 0;
+            for item[i] in root.model: seg := Rectangle {
+                property <bool> on: i == root.current-index;
+                property <bool> start: i == 0;
+                property <bool> end: i == root.model.length - 1;
+                property <length> outer: Style.material ? 20px : 3px;
+                property <length> inner: !Style.material ? 0 : self.on ? 20px : ta.pressed ? 4px : 8px;
+                width: Style.material ? 100px : 84px;
+                border-top-left-radius: self.start ? self.outer : self.inner;
+                border-bottom-left-radius: self.border-top-left-radius;
+                border-top-right-radius: self.end ? self.outer : self.inner;
+                border-bottom-right-radius: self.border-top-right-radius;
+                animate border-top-left-radius, border-top-right-radius { duration: 300ms; easing: ease-out-back; }
+                background: Style.material
+                    ? (self.on ? Style.secondary-container : transparent)
+                    : self.on ? Palette.accent-background : transparent;
+                border-width: Style.material && !self.on ? 1px : 0;
+                border-color: Style.outline;
+                animate background { duration: 150ms; easing: ease; }
+                accessible-role: radio-button;
+                accessible-label: item;
+                accessible-checkable: true;
+                accessible-checked: self.on;
+                accessible-action-default => { root.select(i); }
+                Rectangle {
+                    border-top-left-radius: parent.border-top-left-radius;
+                    border-bottom-left-radius: parent.border-bottom-left-radius;
+                    border-top-right-radius: parent.border-top-right-radius;
+                    border-bottom-right-radius: parent.border-bottom-right-radius;
+                    background: parent.on && !Style.material ? transparent
+                        : ta.pressed ? Style.pressed : ta.has-hover ? Style.hover : transparent;
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 6px;
+                    if Style.material && seg.on: Icon {
+                        text: "\u{E73E}";
+                        color: Style.on-secondary-container;
+                    }
+                    Text {
+                        text: item;
+                        vertical-alignment: center;
+                        font-weight: Style.material ? 600 : 400;
+                        color: Style.material
+                            ? (seg.on ? Style.on-secondary-container : Style.secondary)
+                            : seg.on ? Palette.accent-foreground : Style.text;
+                    }
+                }
+                ta := TouchArea {
+                    clicked => { root.select(i); }
+                }
+            }
+        }
+        fs := FocusScope {
+            x: 0;
+            width: 0;
+            key-pressed(event) => {
+                if event.text == Key.LeftArrow {
+                    root.select(root.current-index - 1);
+                    return accept;
+                }
+                if event.text == Key.RightArrow {
+                    root.select(root.current-index + 1);
+                    return accept;
+                }
+                reject
+            }
+        }
+    }
+}
+
+component M3Button inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary;
+    callback clicked();
+    property <color> content: root.primary ? Style.on-primary : Style.on-secondary-container;
+    min-height: 40px;
+    border-radius: ta.pressed ? 8px : self.height / 2;
+    animate border-radius { duration: 300ms; easing: ease-out-back; }
+    background: root.primary ? Style.primary : Style.secondary-container;
+    animate background { duration: 150ms; easing: ease; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: fs;
+    Rectangle {
+        border-radius: parent.border-radius;
+        background: root.content.with-alpha(ta.pressed ? 0.1 : ta.has-hover ? 0.08 : 0);
+    }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        Text {
+            text: root.text;
+            color: root.content;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+    fs := FocusScope {
+        x: 0;
+        width: 0;
+        key-pressed(event) => {
+            if event.text == Key.Space || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    if fs.has-focus: FocusRing { radius: root.border-radius; }
+}
+
+/// A push button: Windows 11, or an M3 pill, filled when `primary` and tonal otherwise.
+export component PushButton inherits HorizontalLayout {
+    in property <string> text;
+    in property <bool> primary;
+    callback clicked();
+    if Style.material: M3Button {
+        text: root.text;
+        primary: root.primary;
+        clicked => { root.clicked(); }
+    }
+    if !Style.material: Button {
+        text: root.text;
+        primary: root.primary;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// A full-width choice in a list: a Windows button, or an M3 list tile.
+export component ListButton inherits VerticalLayout {
+    in property <string> text;
+    callback clicked();
+    if Style.material: TileBreak { }
+    if Style.material: Rectangle {
+        min-height: 48px;
+        background: ta.pressed ? Style.pressed : ta.has-hover ? Style.hover : transparent;
+        accessible-role: button;
+        accessible-label: root.text;
+        accessible-action-default => { root.clicked(); }
+        forward-focus: fs;
+        HorizontalLayout {
+            padding-left: Style.sub-indent;
+            padding-right: 16px;
+            Text {
+                text: root.text;
+                color: Style.text;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+        ta := TouchArea {
+            clicked => { root.clicked(); }
+        }
+        fs := FocusScope {
+            x: 0;
+            width: 0;
+            key-pressed(event) => {
+                if event.text == Key.Space || event.text == Key.Return {
+                    root.clicked();
+                    return accept;
+                }
+                reject
+            }
+        }
+        if fs.has-focus: Rectangle {
+            border-width: 2px;
+            border-color: Style.secondary;
+        }
+    }
+    if !Style.material: Button {
+        text: root.text;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// A round icon button; on Material it squares off while pressed.
+export component IconButton inherits TouchArea {
+    in property <string> icon;
+    width: Style.icon-button;
+    height: self.width;
+    accessible-role: button;
+    accessible-action-default => { self.clicked(); }
+    Rectangle {
+        border-radius: !Style.material ? 4px : root.pressed ? 12px : self.height / 2;
+        animate border-radius { duration: 300ms; easing: ease-out-back; }
+        background: root.pressed ? Style.pressed : root.has-hover ? Style.hover : transparent;
+    }
+    Text {
+        text: root.icon;
+        font-family: "Segoe Fluent Icons";
+        font-size: Style.material ? 20px : 16px;
+        color: Style.material ? Style.secondary : Style.text;
+    }
+    if Style.material: FocusScope {
+        x: 0;
+        width: 0;
+        key-pressed(event) => {
+            if event.text == Key.Space || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+        if self.has-focus: FocusRing {
+            x: 0;
+            width: root.width;
+            radius: root.height / 2;
+        }
+    }
+}
+
+/// A selected page in the settings navigation: an accent bar on Windows, an M3 pill on Material.
+export component NavItem inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <bool> selected;
+    callback clicked();
+    height: Style.nav-height;
+    border-radius: Style.material ? self.height / 2 : 4px;
+    background: Style.material ? transparent
+        : touch.pressed ? Style.pressed : root.selected || touch.has-hover ? Style.hover : transparent;
+    accessible-role: tab;
+    accessible-label: root.label;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.clicked(); }
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+    if Style.material: Rectangle {
+        // The pill widens from the middle when the page is chosen.
+        width: root.selected ? parent.width : parent.width * 0.5;
+        border-radius: self.height / 2;
+        background: Style.secondary-container;
+        opacity: root.selected ? 1 : 0;
+        animate width { duration: 400ms; easing: ease-out-back; }
+        animate opacity { duration: 150ms; easing: ease; }
+    }
+    if Style.material: Rectangle {
+        border-radius: self.height / 2;
+        background: touch.pressed ? Style.pressed : touch.has-hover ? Style.hover : transparent;
+    }
+    if root.selected && !Style.material: Rectangle {
+        x: 0;
+        width: 3px;
+        height: 16px;
+        border-radius: 1.5px;
+        background: Palette.accent-background;
+    }
+    HorizontalLayout {
+        padding-left: Style.material ? 16px : 12px;
+        spacing: 12px;
+        Text {
+            text: root.icon;
+            font-family: "Segoe Fluent Icons";
+            font-size: Style.material ? 18px : 16px;
+            width: 20px;
+            color: !Style.material ? Style.text : root.selected ? Style.on-secondary-container : Style.secondary;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.label;
+            font-weight: Style.material && root.selected ? 600 : 400;
+            color: !Style.material ? Style.text : root.selected ? Style.on-secondary-container : Style.secondary;
+            vertical-alignment: center;
+        }
+    }
+    if Style.material: FocusScope {
+        x: 0;
+        width: 0;
+        key-pressed(event) => {
+            if event.text == Key.Space || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+        if self.has-focus: FocusRing {
+            x: 0;
+            width: root.width;
+            radius: root.height / 2;
+        }
+    }
+}
+
+/// A small round tonal button that squares off while pressed, for the stepper.
+component StepButton inherits TouchArea {
+    in property <string> icon;
+    width: 32px;
+    height: 32px;
+    Rectangle {
+        border-radius: root.pressed ? 8px : self.height / 2;
+        animate border-radius { duration: 300ms; easing: ease-out-back; }
+        background: Style.secondary-container;
+        opacity: root.enabled ? 1 : 0.38;
+        Rectangle {
+            border-radius: parent.border-radius;
+            background: Style.on-secondary-container.with-alpha(root.pressed ? 0.1 : root.has-hover ? 0.08 : 0);
+        }
+        Icon {
+            text: root.icon;
+            font-size: 14px;
+            color: Style.on-secondary-container;
+        }
+    }
+}
+
+component M3Stepper {
+    in property <int> minimum;
+    in property <int> maximum: 100;
+    in-out property <int> value;
+    callback edited(int);
+    accessible-role: spinbox;
+    accessible-value: root.value;
+    accessible-value-minimum: root.minimum;
+    accessible-value-maximum: root.maximum;
+    accessible-value-step: 1;
+    accessible-action-increment => { root.set(root.value + 1); }
+    accessible-action-decrement => { root.set(root.value - 1); }
+    accessible-action-set-value(v) => { if v.is-float() { root.set(v.to-float()); } }
+    forward-focus: input;
+
+    function set(v: int) {
+        let n = clamp(v, root.minimum, root.maximum);
+        if n != root.value {
+            root.value = n;
+            root.edited(n);
+        }
+        input.text = root.value;
+    }
+
+    changed value => {
+        if !input.has-focus {
+            input.text = root.value;
+        }
+    }
+
+    HorizontalLayout {
+        VerticalLayout {
+            alignment: center;
+            StepButton {
+                icon: "\u{E738}";
+                enabled: root.value > root.minimum;
+                clicked => { root.set(root.value - 1); }
+            }
+        }
+        FocusScope {
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            horizontal-stretch: 1;
+            capture-key-pressed(event) => {
+                if event.text == Key.UpArrow {
+                    root.set(root.value + 1);
+                    return accept;
+                }
+                if event.text == Key.DownArrow {
+                    root.set(root.value - 1);
+                    return accept;
+                }
+                reject
+            }
+            input := TextInput {
+                text: root.value;
+                input-type: number;
+                accessible-role: none;
+                single-line: true;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                color: Style.primary;
+                font-weight: 700;
+                selection-background-color: Style.primary.with-alpha(0.3);
+                selection-foreground-color: Style.text;
+                edited => {
+                    if self.text.is-float() {
+                        let n = self.text.to-float();
+                        if n >= root.minimum && n <= root.maximum && n != root.value {
+                            root.value = n;
+                            root.edited(n);
+                        }
+                    }
+                }
+                accepted => { root.set(self.text.is-float() ? self.text.to-float() : root.value); }
+                changed has-focus => {
+                    if !self.has-focus {
+                        root.set(self.text.is-float() ? self.text.to-float() : root.value);
+                    }
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            StepButton {
+                icon: "\u{E710}";
+                enabled: root.value < root.maximum;
+                clicked => { root.set(root.value + 1); }
+            }
+        }
+    }
+}
+
+/// A number with typed entry: a Windows spin box, or an M3 stepper with round − and + buttons.
+export component NumberBox {
+    in property <int> minimum;
+    in property <int> maximum: 100;
+    in-out property <int> value;
+    callback edited(int);
+    min-height: Style.material ? 40px : 30px;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+    if Style.material: M3Stepper {
+        width: 100%;
+        height: 100%;
+        minimum: root.minimum;
+        maximum: root.maximum;
+        value <=> root.value;
+        edited(v) => { root.edited(v); }
+    }
+    if !Style.material: SpinBox {
+        width: 100%;
+        height: 100%;
+        minimum: root.minimum;
+        maximum: root.maximum;
+        value <=> root.value;
+        edited(v) => { root.edited(v); }
+    }
+}
+
+component M3Dropdown inherits Rectangle {
+    in property <[string]> model;
+    in-out property <int> current-index;
+    callback selected(string);
+    property <bool> open;
+    property <length> item-height: 40px;
+    property <int> visible-items: min(6, root.model.length);
+    border-radius: root.open ? 12px : self.height / 2;
+    animate border-radius { duration: 300ms; easing: ease-out-back; }
+    background: Style.surface-highest;
+    accessible-role: combobox;
+    accessible-value: root.model[root.current-index];
+    accessible-expandable: true;
+    accessible-expanded: root.open;
+    accessible-action-expand => { popup.show(); }
+    forward-focus: fs;
+
+    function select(i: int) {
+        if i >= 0 && i < root.model.length {
+            root.current-index = i;
+            root.selected(root.model[i]);
+        }
+    }
+
+    function key(event: KeyEvent) -> EventResult {
+        if event.text == Key.UpArrow {
+            root.select(root.current-index - 1);
+            return accept;
+        }
+        if event.text == Key.DownArrow {
+            root.select(root.current-index + 1);
+            return accept;
+        }
+        reject
+    }
+
+    Rectangle {
+        border-radius: parent.border-radius;
+        background: Style.text.with-alpha(ta.pressed ? 0.1 : ta.has-hover ? 0.08 : 0);
+    }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 12px;
+        spacing: 8px;
+        Text {
+            text: root.model[root.current-index];
+            color: Style.text;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        Icon {
+            text: "\u{E70D}";
+            font-size: 12px;
+            color: Style.secondary;
+            transform-rotation: root.open ? 180deg : 0deg;
+            animate transform-rotation { duration: 300ms; easing: ease-out-back; }
+        }
+    }
+    ta := TouchArea {
+        clicked => { popup.show(); }
+    }
+    fs := FocusScope {
+        x: 0;
+        width: 0;
+        key-pressed(event) => {
+            if event.text == Key.Space || event.text == Key.Return {
+                popup.show();
+                return accept;
+            }
+            root.key(event)
+        }
+    }
+    if fs.has-focus: FocusRing { radius: root.border-radius; }
+
+    popup := PopupWindow {
+        x: root.width - self.width;
+        y: root.height + 4px;
+        width: max(root.width, 160px);
+        height: root.visible-items * root.item-height + 8px;
+        close-policy: close-on-click-outside;
+        forward-focus: menu;
+        menu := FocusScope {
+            focus-changed-event => { root.open = self.has-focus; }
+            key-pressed(event) => {
+                if event.text == Key.Return || event.text == Key.Escape {
+                    popup.close();
+                    return accept;
+                }
+                root.key(event)
+            }
+            Rectangle {
+                border-radius: 16px;
+                background: Style.menu;
+                drop-shadow-blur: 12px;
+                drop-shadow-offset-y: 4px;
+                drop-shadow-color: #0000004d;
+                Flickable {
+                    x: 4px;
+                    y: 4px;
+                    width: parent.width - 8px;
+                    height: parent.height - 8px;
+                    content-height: root.model.length * root.item-height;
+                    content-y: -max(0, root.current-index - root.visible-items + 1) * root.item-height;
+                    for value[i] in root.model: option := Rectangle {
+                        property <bool> on: i == root.current-index;
+                        y: i * root.item-height;
+                        height: root.item-height;
+                        border-radius: 12px;
+                        background: self.on ? Style.secondary-container : transparent;
+                        accessible-role: list-item;
+                        accessible-label: value;
+                        accessible-item-selected: self.on;
+                        accessible-action-default => { root.select(i); popup.close(); }
+                        Rectangle {
+                            border-radius: parent.border-radius;
+                            background: Style.text.with-alpha(item.pressed ? 0.1 : item.has-hover ? 0.08 : 0);
+                        }
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 8px;
+                            Icon {
+                                width: 16px;
+                                text: option.on ? "\u{E73E}" : "";
+                                color: Style.on-secondary-container;
+                            }
+                            Text {
+                                text: value;
+                                color: option.on ? Style.on-secondary-container : Style.text;
+                                font-weight: option.on ? 600 : 400;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+                        item := TouchArea {
+                            clicked => {
+                                root.select(i);
+                                popup.close();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A list to choose from: a Windows combo box, or an M3 menu under a tonal field.
+export component Dropdown {
+    in property <[string]> model;
+    in-out property <int> current-index;
+    callback selected(string);
+    min-height: Style.material ? 40px : 32px;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+    if Style.material: M3Dropdown {
+        width: 100%;
+        height: 100%;
+        model: root.model;
+        current-index <=> root.current-index;
+        selected(v) => { root.selected(v); }
+    }
+    if !Style.material: ComboBox {
+        width: 100%;
+        height: 100%;
+        model: root.model;
+        current-index <=> root.current-index;
+        selected(v) => { root.selected(v); }
+    }
+}
+
+component M3Field inherits Rectangle {
+    in property <string> placeholder-text;
+    in property <bool> search;
+    in-out property <string> text <=> input.text;
+    callback edited(string);
+    border-radius: root.search ? self.height / 2 : 12px;
+    background: root.search ? Style.surface-highest : transparent;
+    border-width: root.search ? 0 : input.has-focus ? 2px : 1px;
+    border-color: input.has-focus ? Style.primary : Style.outline;
+    forward-focus: input;
+    TouchArea {
+        mouse-cursor: MouseCursor.text;
+        clicked => { input.focus(); }
+    }
+    HorizontalLayout {
+        padding-left: root.search ? 12px : 16px;
+        padding-right: 16px;
+        spacing: 10px;
+        if root.search: Icon {
+            width: 20px;
+            text: "\u{E721}";
+            color: Style.secondary;
+        }
+        Rectangle {
+            clip: true;
+            horizontal-stretch: 1;
+            input := TextInput {
+                single-line: true;
+                vertical-alignment: center;
+                color: Style.text;
+                selection-background-color: Style.primary.with-alpha(0.3);
+                selection-foreground-color: Style.text;
+                accessible-placeholder-text: root.placeholder-text;
+                edited => { root.edited(self.text); }
+            }
+            if input.text == "": Text {
+                width: 100%;
+                height: 100%;
+                text: root.placeholder-text;
+                color: Style.secondary;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+/// A text entry: a Windows line edit, or an M3 outlined field; `search` makes it an M3 search bar.
+export component TextField {
+    in property <string> placeholder-text;
+    in property <bool> search;
+    in-out property <string> text;
+    callback edited(string);
+    min-height: Style.material ? 40px : 32px;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+    if Style.material: M3Field {
+        width: 100%;
+        height: 100%;
+        search: root.search;
+        placeholder-text: root.placeholder-text;
+        text <=> root.text;
+        edited(t) => { root.edited(t); }
+    }
+    if !Style.material: LineEdit {
+        width: 100%;
+        height: 100%;
+        placeholder-text: root.placeholder-text;
+        text <=> root.text;
+        edited(t) => { root.edited(t); }
+    }
+}
+
+/// A value slider: Windows 11, or the small M3 Expressive slider.
+export component ValueSlider {
+    in property <float> minimum;
+    in property <float> maximum: 100;
+    in-out property <float> value;
+    callback changed(float);
+    callback released(float);
+    min-height: Style.material ? 28px : 20px;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+    if Style.material: FocusScope {
+        width: 100%;
+        height: 100%;
+        focus-on-click: false;
+        accessible-role: slider;
+        accessible-value: round(root.value);
+        accessible-value-minimum: root.minimum;
+        accessible-value-maximum: root.maximum;
+        accessible-value-step: 1;
+        accessible-action-increment => { expressive.step(1); }
+        accessible-action-decrement => { expressive.step(-1); }
+        key-pressed(event) => {
+            if event.text == Key.RightArrow || event.text == Key.UpArrow {
+                expressive.step(1);
+                return accept;
+            }
+            if event.text == Key.LeftArrow || event.text == Key.DownArrow {
+                expressive.step(-1);
+                return accept;
+            }
+            reject
+        }
+        expressive := ExpressiveSlider {
+            width: 100%;
+            height: 100%;
+            track: 16px;
+            icon: false;
+            focused: parent.has-focus;
+            minimum: root.minimum;
+            maximum: root.maximum;
+            value <=> root.value;
+            changed(v) => { root.changed(v); }
+            released => { root.released(root.value); }
+        }
+    }
+    if !Style.material: Slider {
+        width: 100%;
+        height: 100%;
+        minimum: root.minimum;
+        maximum: root.maximum;
+        value <=> root.value;
+        changed(v) => { root.changed(v); }
+        released(v) => { root.released(v); }
+    }
+}
+
+component Thumb inherits Rectangle {
+    width: 20px;
+    height: 20px;
+    Rectangle {
+        width: 20px;
+        height: 20px;
+        border-radius: 10px;
+        background: Style.dark ? #454545 : #ffffff;
+        border-width: 1px;
+        border-color: Style.dark ? @linear-gradient(180deg, #FFFFFF17 0%, #FFFFFF12 100%) : @linear-gradient(180deg, #0000000F 0%, #00000029 100%);
+    }
+    Rectangle {
+        x: 4px;
+        y: 4px;
+        width: 12px;
+        height: 12px;
+        border-radius: 6px;
+        background: Palette.accent-background;
+    }
+}
+
+/// Picks a range: Windows 11 thumbs on a rail, or an M3 Expressive range slider.
+export component RangeSlider inherits Rectangle {
+    in-out property <int> min: 0;
+    in-out property <int> max: 100;
+    callback changed();
+
+    property <length> thumb-size: Style.material ? 4px : 20px;
+    property <length> travel: root.width - root.thumb-size;
+    property <length> min-x: root.travel * root.min / 100;
+    property <length> max-x: root.travel * root.max / 100;
+
+    function set-min(v: int) {
+        let n = clamp(v, 0, root.max - 1);
+        if n != root.min {
+            root.min = n;
+            root.changed();
+        }
+    }
+
+    function set-max(v: int) {
+        let n = clamp(v, root.min + 1, 100);
+        if n != root.max {
+            root.max = n;
+            root.changed();
+        }
+    }
+
+    if !Style.material: Rectangle {
+        rail := Rectangle {
+            x: root.thumb-size / 2;
+            y: (root.height - self.height) / 2;
+            width: root.travel;
+            height: 4px;
+            border-radius: 2px;
+            background: Palette.border;
+        }
+        Rectangle {
+            x: rail.x + root.min-x;
+            y: rail.y;
+            width: root.max-x - root.min-x;
+            height: rail.height;
+            border-radius: rail.border-radius;
+            background: Palette.accent-background;
+        }
+        Thumb { x: root.min-x; y: (root.height - self.height) / 2; }
+        Thumb { x: root.max-x; y: (root.height - self.height) / 2; }
+    }
+
+    if Style.material: Rectangle {
+        property <length> track: 16px;
+        property <length> gap: 6px;
+        property <length> inner: 3px;
+        property <length> lo: root.thumb-size / 2 + root.min-x;
+        property <length> hi: root.thumb-size / 2 + root.max-x;
+        Rectangle {
+            x: 0;
+            y: (root.height - self.height) / 2;
+            width: Math.max(0px, parent.lo - 2px - parent.gap);
+            height: parent.track;
+            visible: self.width > 0;
+            background: Style.secondary-container;
+            border-top-left-radius: parent.track / 2;
+            border-bottom-left-radius: parent.track / 2;
+            border-top-right-radius: parent.inner;
+            border-bottom-right-radius: parent.inner;
+        }
+        Rectangle {
+            x: parent.lo + 2px + parent.gap;
+            y: (root.height - self.height) / 2;
+            width: Math.max(0px, parent.hi - parent.lo - 4px - 2 * parent.gap);
+            height: parent.track;
+            visible: self.width > 0;
+            background: Style.primary;
+            border-radius: parent.inner;
+        }
+        Rectangle {
+            x: parent.hi + 2px + parent.gap;
+            y: (root.height - self.height) / 2;
+            width: Math.max(0px, root.width - self.x);
+            height: parent.track;
+            visible: self.width > 0;
+            background: Style.secondary-container;
+            border-top-left-radius: parent.inner;
+            border-bottom-left-radius: parent.inner;
+            border-top-right-radius: parent.track / 2;
+            border-bottom-right-radius: parent.track / 2;
+        }
+        Rectangle {
+            x: parent.lo - 2px;
+            y: (root.height - self.height) / 2;
+            width: 4px;
+            height: parent.track + 12px;
+            border-radius: 2px;
+            background: Style.primary;
+        }
+        Rectangle {
+            x: parent.hi - 2px;
+            y: (root.height - self.height) / 2;
+            width: 4px;
+            height: parent.track + 12px;
+            border-radius: 2px;
+            background: Style.primary;
+        }
+    }
+
+    TouchArea {
+        property <int> active: 0;
+        property <int> start: 0;
+
+        pointer-event(event) => {
+            if event.button != PointerEventButton.left {
+                return;
+            }
+            if event.kind == PointerEventKind.up {
+                self.active = 0;
+                return;
+            }
+            if event.kind == PointerEventKind.down {
+                let v = round((self.mouse-x - root.thumb-size / 2) * 100 / root.travel);
+                let on-min = self.mouse-x >= root.min-x && self.mouse-x <= root.min-x + root.thumb-size;
+                let on-max = self.mouse-x >= root.max-x && self.mouse-x <= root.max-x + root.thumb-size;
+                if on-min && on-max {
+                    self.active = abs(v - root.min) <= abs(v - root.max) ? 1 : 2;
+                } else if on-min {
+                    self.active = 1;
+                } else if on-max {
+                    self.active = 2;
+                } else if abs(v - root.min) <= abs(v - root.max) {
+                    self.active = 1;
+                    root.set-min(v);
+                } else {
+                    self.active = 2;
+                    root.set-max(v);
+                }
+                self.start = self.active == 1 ? root.min : root.max;
+            }
+        }
+
+        moved => {
+            if self.active == 0 {
+                return;
+            }
+            let v = round(self.start + (self.mouse-x - self.pressed-x) * 100 / root.travel);
+            if self.active == 1 {
+                root.set-min(v);
+            } else {
+                root.set-max(v);
+            }
         }
     }
 }
