@@ -1,4 +1,4 @@
-use crate::ui::{Osd, Row};
+use crate::ui::{Osd, Row, Style};
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use slint::{ComponentHandle, ModelRc, PhysicalPosition, Timer, TimerMode, VecModel};
 use std::cell::RefCell;
@@ -40,6 +40,7 @@ pub fn show(rows: Vec<Row>, anchor: Option<RECT>, at: u32) {
         return;
     }
     let ui = crate::ui::new_popup(Osd::new);
+    crate::ui::style(ui.global::<Style>());
     ui.set_rows(rows);
     let animation = crate::ui::reveal(&ui, position(&ui, anchor, at), (0, 8));
     let weak = ui.as_weak();

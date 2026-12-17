@@ -1,4 +1,4 @@
-use crate::ui::{Flyout, Row};
+use crate::ui::{Flyout, Row, Style};
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use slint::{ComponentHandle, ModelRc, PhysicalPosition, VecModel};
 use std::cell::RefCell;
@@ -37,6 +37,7 @@ pub fn show(rows: Rc<VecModel<Row>>, step: i32, anchor: Option<RECT>, callbacks:
     let start = std::time::Instant::now();
     let callbacks = Rc::new(callbacks);
     let ui = crate::ui::new_popup(Flyout::new);
+    crate::ui::style(ui.global::<Style>());
     ui.set_rows(ModelRc::from(rows));
     ui.set_step(step);
     let c = callbacks.clone();

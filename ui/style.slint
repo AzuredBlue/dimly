@@ -1,0 +1,53 @@
+import { Palette } from "std-widgets.slint";
+
+/// The look of the flyout and overlay: Windows 11, or Material 3 Expressive with a tonal scheme
+/// derived from the Windows accent colour. Layouts use these values and never test the style.
+export global Style {
+    in property <bool> material;
+    in property <color> seed: #0078d4;
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+
+    property <float> hue: seed.to-oklch().hue;
+    property <float> chroma: min(seed.to-oklch().chroma * 1.15, 0.17);
+    // M3 tone (CIELAB L*) to OKLCH lightness; chroma tapers near black and white to stay in gamut.
+    pure function tone(h: float, c: float, t: float) -> color {
+        oklch((t + 16) / 116, c * min(1, min((100 - t) / 25, t / 30)), h)
+    }
+
+    out property <color> primary: tone(hue, chroma, dark ? 80 : 40);
+    out property <color> on-primary: tone(hue, chroma, dark ? 20 : 100);
+    out property <color> secondary-container: tone(hue, chroma * 0.4, dark ? 30 : 90);
+    out property <color> on-secondary-container: tone(hue, chroma * 0.4, dark ? 90 : 10);
+
+    out property <color> background: material ? tone(hue, chroma * 0.12, dark ? 12 : 94) : dark ? #2c2c2c : #f3f3f3;
+    out property <color> text: material ? tone(hue, chroma * 0.06, dark ? 90 : 10) : Palette.foreground;
+    out property <color> secondary: material ? tone(hue, chroma * 0.2, dark ? 80 : 30) : dark ? #ffffffc8 : #000000a0;
+    out property <color> accent: material ? primary : Palette.accent-background;
+    out property <color> value: material ? primary : Palette.foreground;
+    out property <int> value-weight: material ? 700 : 400;
+    out property <color> error-background: !material ? transparent : dark ? #93000a : #ffdad6;
+    out property <color> error-text: !material ? secondary : dark ? #ffdad6 : #410002;
+
+    // Flyout
+    out property <length> pad: 16px;
+    out property <length> row-height: material ? 72px : 46px;
+    out property <length> row-gap: material ? 12px : 10px;
+    out property <length> row-spacing: material ? 0px : 4px;
+    // The level sits after the name on Material, after the slider on Windows.
+    out property <bool> value-on-label: material;
+    out property <length> error-inset: material ? 16px : 0px;
+    // The bar with the title and settings button: a footer on Windows, a header on Material.
+    out property <bool> bar-on-top: material;
+    out property <length> bar-height: material ? pad + 40px : 40px;
+    out property <length> bar-end-pad: material ? pad : 8px;
+    out property <color> bar-background: material ? transparent : dark ? #202020 : #e9e9e9;
+    out property <color> bar-line: material ? transparent : dark ? #ffffff14 : #0000000f;
+    out property <length> title-size: material ? 18px : 12px;
+    out property <int> title-weight: material ? 600 : 400;
+    out property <color> title-color: material ? text : secondary;
+
+    // Overlay
+    out property <length> osd-pad: material ? 12px : 10px;
+    out property <length> osd-gap: material ? 8px : 4px;
+    out property <length> osd-row: material ? 24px : 22px;
+}

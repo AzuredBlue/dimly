@@ -11,6 +11,7 @@ use windows::Win32::Graphics::Dwm::{DWM_TIMING_INFO, DwmFlush, DwmGetComposition
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint,
 };
+use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Input::Ime::ImmDisableIME;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -55,6 +56,34 @@ pub fn new_popup<T: ComponentHandle>(new: fn() -> Result<T, PlatformError>) -> T
     let ui = new().unwrap();
     CREATING_POPUP.set(false);
     ui
+}
+
+/// The Material look is on trial: DIMLY_STYLE=material turns it on.
+pub fn style(style: Style) {
+    if std::env::var_os("DIMLY_STYLE").is_some_and(|s| s == "material") {
+        style.set_material(true);
+        style.set_seed(accent());
+    }
+}
+
+fn accent() -> slint::Color {
+    let (mut abgr, mut len) = (0u32, size_of::<u32>() as u32);
+    let read = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            windows::core::w!(r"Software\Microsoft\Windows\DWM"),
+            windows::core::w!("AccentColor"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some((&raw mut abgr).cast()),
+            Some(&mut len),
+        )
+    };
+    if read.is_err() {
+        return slint::Color::from_rgb_u8(0, 0x78, 0xd4);
+    }
+    let [r, g, b, _] = abgr.to_le_bytes();
+    slint::Color::from_rgb_u8(r, g, b)
 }
 
 pub fn hwnd(window: &slint::Window) -> Option<HWND> {

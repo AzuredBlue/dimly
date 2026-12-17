@@ -1,0 +1,189 @@
+import { Slider } from "std-widgets.slint";
+import { Style } from "style.slint";
+
+export component Icon inherits Text {
+    font-family: "Segoe Fluent Icons";
+    font-size: 16px;
+    vertical-alignment: center;
+    horizontal-alignment: center;
+}
+
+/// On Material it is round at rest, squarer while pressed, and the gear turns on hover.
+export component SettingsButton inherits TouchArea {
+    width: 40px;
+    Rectangle {
+        width: Style.material ? 40px : 32px;
+        height: self.width;
+        border-radius: !Style.material ? 4px : root.pressed ? 12px : 20px;
+        animate border-radius { duration: 300ms; easing: ease-out-back; }
+        background: Style.material ? Style.secondary-container : transparent;
+        Rectangle {
+            border-radius: parent.border-radius;
+            background: Style.material
+                ? Style.on-secondary-container.with-alpha(root.pressed ? 0.1 : root.has-hover ? 0.08 : 0)
+                : root.pressed ? (Style.dark ? #ffffff0a : #00000008) : root.has-hover ? (Style.dark ? #ffffff0f : #0000000a) : transparent;
+        }
+    }
+    Icon {
+        text: "\u{E713}";
+        color: Style.material ? Style.on-secondary-container : Style.text;
+        transform-rotation: Style.material && root.has-hover ? 60deg : 0deg;
+        animate transform-rotation { duration: 450ms; easing: ease-out-back; }
+    }
+}
+
+/// The M3 Expressive slider: a thick track split by a thin bar handle, with a stop dot at the end.
+component ExpressiveSlider {
+    in property <bool> enabled: true;
+    in property <length> track: 40px;
+    in property <bool> icon: true;
+    in-out property <float> value;
+    callback changed(int);
+
+    property <length> gap: 6px;
+    property <length> handle-width: ta.pressed ? 2px : 4px;
+    animate handle-width { duration: 150ms; easing: ease-out; }
+    property <length> inner-radius: root.track * 0.2;
+    property <length> travel: root.width - 4px;
+    // Wheel steps glide; dragging follows the pointer directly.
+    property <length> cx: 2px + root.travel * root.value / 100;
+    animate cx { duration: ta.pressed ? 0ms : 140ms; easing: ease-out; }
+    property <length> active-end: root.cx - root.handle-width / 2 - root.gap;
+    property <length> inactive-start: root.cx + root.handle-width / 2 + root.gap;
+    min-height: root.track + 12px;
+    opacity: root.enabled ? 1 : 0.38;
+
+    function set(v: float) {
+        let n = clamp(round(v), 0, 100);
+        if n != root.value {
+            root.value = n;
+            root.changed(n);
+        }
+    }
+
+    active := Rectangle {
+        x: 0;
+        y: (root.height - root.track) / 2;
+        width: max(0px, root.active-end);
+        height: root.track;
+        visible: self.width > 0;
+        background: Style.primary;
+        border-top-left-radius: root.track / 2;
+        border-bottom-left-radius: root.track / 2;
+        border-top-right-radius: root.inner-radius;
+        border-bottom-right-radius: root.inner-radius;
+    }
+
+    Rectangle {
+        x: root.inactive-start;
+        y: (root.height - root.track) / 2;
+        width: max(0px, root.width - self.x);
+        height: root.track;
+        visible: self.width > 0;
+        background: Style.secondary-container;
+        border-top-left-radius: root.inner-radius;
+        border-bottom-left-radius: root.inner-radius;
+        border-top-right-radius: root.track / 2;
+        border-bottom-right-radius: root.track / 2;
+    }
+
+    Rectangle {
+        x: root.width - root.track / 2 - 2px;
+        width: 4px;
+        height: 4px;
+        border-radius: 2px;
+        visible: self.x > root.inactive-start + 4px;
+        background: Style.on-secondary-container;
+    }
+
+    if root.icon: Icon {
+        property <bool> inside: active.width >= 44px;
+        x: self.inside ? 12px : root.inactive-start + 12px;
+        width: 20px;
+        text: "\u{E706}";
+        font-size: root.track * 0.45;
+        color: self.inside ? Style.on-primary : Style.on-secondary-container;
+    }
+
+    Rectangle {
+        x: root.cx - root.handle-width / 2;
+        width: root.handle-width;
+        height: root.track + 12px;
+        border-radius: root.handle-width / 2;
+        background: Style.primary;
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                root.set((self.mouse-x - 2px) / root.travel * 100);
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.set((self.mouse-x - 2px) / root.travel * 100);
+            }
+        }
+    }
+}
+
+/// A brightness slider; the mouse wheel steps it by `step`.
+export component LevelSlider {
+    in property <bool> enabled: true;
+    in property <int> step: 2;
+    in-out property <float> value;
+    callback changed(int);
+    // The sliders sit inside conditionals, which hide their own minimum from the layout.
+    min-height: Style.material ? 52px : 20px;
+
+    TouchArea {
+        enabled: root.enabled;
+        scroll-event(event) => {
+            if (event.delta-y != 0) {
+                root.value = clamp(round(root.value) + (event.delta-y > 0 ? root.step : -root.step), 0, 100);
+                root.changed(root.value);
+            }
+            accept
+        }
+        if Style.material: ExpressiveSlider {
+            width: 100%;
+            height: 100%;
+            enabled: root.enabled;
+            value <=> root.value;
+            changed(v) => { root.changed(v); }
+        }
+        if !Style.material: Slider {
+            width: 100%;
+            height: 100%;
+            minimum: 0;
+            maximum: 100;
+            enabled: root.enabled;
+            value <=> root.value;
+            changed(v) => { root.changed(round(v)); }
+        }
+    }
+}
+
+/// A level display that takes no input, for the overlay.
+export component LevelBar {
+    in property <int> value;
+    if Style.material: ExpressiveSlider {
+        width: 100%;
+        height: 100%;
+        track: 12px;
+        icon: false;
+        value: root.value;
+    }
+    if !Style.material: Rectangle {
+        height: 4px;
+        border-radius: 2px;
+        background: Style.dark ? #ffffff28 : #00000024;
+        Rectangle {
+            x: 0;
+            width: parent.width * root.value / 100;
+            border-radius: 2px;
+            background: Style.accent;
+        }
+    }
+}

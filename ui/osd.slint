@@ -1,53 +1,42 @@
-import { Palette } from "std-widgets.slint";
 import { Row } from "flyout.slint";
+import { Style } from "style.slint";
+import { LevelBar } from "controls.slint";
 
 export component Osd inherits Window {
     in property <[Row]> rows;
-    property <bool> dark: Palette.color-scheme == ColorScheme.dark;
     // Fixed so the size is known before the window exists and it can be created in place.
-    property <length> pad: 10px;
-    property <length> gap: 4px;
-    property <length> row-height: 22px;
     // Names line up in a column when there are several; a single "All" or name takes its own width.
     property <length> name-width: 84px;
     out property <length> osd-width: rows.length > 1 ? 280px : 240px;
-    out property <length> osd-height: 2 * pad + rows.length * row-height + (rows.length - 1) * gap;
+    out property <length> osd-height: 2 * Style.osd-pad + rows.length * Style.osd-row + (rows.length - 1) * Style.osd-gap;
     no-frame: true;
     title: "Dimly";
     width: osd-width;
     height: osd-height;
-    background: dark ? #2c2c2c : #f3f3f3;
+    background: Style.background;
 
     VerticalLayout {
-        padding: root.pad;
-        spacing: root.gap;
+        padding: Style.osd-pad;
+        spacing: Style.osd-gap;
         for row in rows: HorizontalLayout {
-            height: root.row-height;
+            height: Style.osd-row;
             spacing: 12px;
             Text {
                 text: row.name;
                 width: root.rows.length > 1 ? root.name-width : min(self.preferred-width, root.name-width);
-                color: root.dark ? #ffffffc8 : #000000a0;
+                color: Style.secondary;
                 overflow: elide;
                 vertical-alignment: center;
             }
-            Rectangle {
+            LevelBar {
                 horizontal-stretch: 1;
-                Rectangle {
-                    height: 4px;
-                    border-radius: 2px;
-                    background: root.dark ? #ffffff28 : #00000024;
-                    Rectangle {
-                        x: 0;
-                        width: parent.width * row.value / 100;
-                        border-radius: 2px;
-                        background: Palette.accent-background;
-                    }
-                }
+                value: row.value;
             }
             Text {
                 text: row.value;
                 width: 28px;
+                color: Style.value;
+                font-weight: Style.value-weight;
                 horizontal-alignment: right;
                 vertical-alignment: center;
             }
