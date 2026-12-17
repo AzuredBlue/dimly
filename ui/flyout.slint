@@ -131,6 +131,25 @@ component ControlLine inherits HorizontalLayout {
     @children
 }
 
+component ControlSlider inherits HorizontalLayout {
+    in property <int> value;
+    callback changed(int);
+    horizontal-stretch: 1;
+    spacing: 12px;
+    s := ValueSlider {
+        value: root.value;
+        changed(v) => { root.changed(round(v)); }
+    }
+    Text {
+        text: round(s.value);
+        width: 28px;
+        color: Style.value;
+        font-weight: Style.value-weight;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+}
+
 /// Contrast, volume and input of one monitor, under its row.
 component MonitorPanel inherits VerticalLayout {
     in property <MonitorControls> controls;
@@ -144,18 +163,18 @@ component MonitorPanel inherits VerticalLayout {
         label: "Contrast";
         note: root.unsupported;
         supported: root.controls.contrast >= 0;
-        if root.controls.contrast >= 0: ValueSlider {
+        if root.controls.contrast >= 0: ControlSlider {
             value: root.controls.contrast;
-            changed(v) => { root.changed(18, round(v)); }
+            changed(v) => { root.changed(18, v); }
         }
     }
     ControlLine {
         label: "Volume";
         note: root.unsupported;
         supported: root.controls.volume >= 0;
-        if root.controls.volume >= 0: ValueSlider {
+        if root.controls.volume >= 0: ControlSlider {
             value: root.controls.volume;
-            changed(v) => { root.changed(98, round(v)); }
+            changed(v) => { root.changed(98, v); }
         }
     }
     input := ControlLine {
