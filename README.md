@@ -11,7 +11,13 @@ external monitors. Dimly hands its memory back to Windows a few seconds after it
 | Tray flyout | <img src="docs/material-flyout.png" width="320" alt="Material flyout"> | <img src="docs/windows-flyout.png" width="320" alt="Windows flyout"> |
 | Settings | <img src="docs/material-settings.png" width="400" alt="Material settings"> | <img src="docs/windows-settings.png" width="400" alt="Windows settings"> |
 
-- Click the tray icon for a slider per display; click away or press Esc to close it.
+- Click the tray icon for a slider per display; click away or press Esc to close it. With the
+  slider focused, the arrow keys, Page Up/Down, Home and End move it.
+- Click a monitor's name in the flyout for its contrast, volume and input source, where the
+  monitor offers them over DDC/CI.
+- Presets: add levels in Settings → General → Presets. They appear as buttons in the flyout that
+  set every shown display, and each can have a hotkey.
+- Turn off displays from the tray menu or a hotkey.
 - Two looks: Material 3 Expressive, coloured from your Windows accent colour, or Windows 11.
   Switch in Settings → General → Style.
 - Scroll over the tray icon to adjust all shown displays. In Settings → General, you can invert
@@ -20,6 +26,10 @@ external monitors. Dimly hands its memory back to Windows a few seconds after it
   With an offset of −10, a linked slider set to 50 gives that display a value of 40.
 - Schedule: set a brightness for times of day, with a gradual fade to each; a manual change holds
   until the next one.
+- Brightness per app: in Settings → Apps, pick a running app and a level. While that app is in
+  front, its display, or every display if you turn off **Only the app's display**, is held at that
+  level. Changing the brightness yourself ends the hold.
+- Settings → About → **Check for updates** opens the releases page.
 - If a scan misses a monitor or a brightness change fails, Dimly retries after 2, 5, 15, 30 and
   60 seconds. Opening the flyout can trigger another scan after retries stop.
 
@@ -74,11 +84,11 @@ Dimly starts and applies it once the displays have been read.
 ## Hotkeys
 
 In Settings → Hotkeys, click **Not set** and press a shortcut. Press Escape to cancel or use
-the × button to clear it. Each press changes brightness by one scroll step. Inverting the
+the × button to clear it. Increase and decrease change brightness by one scroll step. Inverting the
 wheel leaves the shortcuts unchanged.
 
-They are stored as `hotkey` lines in `%APPDATA%\Dimly\settings.txt`: the action (`up` or `down`),
-the RegisterHotKey modifier flags and the virtual-key code.
+They are stored as `hotkey` lines in `%APPDATA%\Dimly\settings.txt`: the action (`up`, `down`, `off`
+or `preset-<level>`), the RegisterHotKey modifier flags and the virtual-key code.
 
 ```
 hotkey	up	3	38
