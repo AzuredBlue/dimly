@@ -1,5 +1,5 @@
 use crate::display::Controls;
-use crate::ui::{Flyout, MonitorControls, Row, Style};
+use crate::ui::{Flyout, MonitorControls, Quick, QuickAction, Row, Style};
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use slint::{ComponentHandle, ModelRc, PhysicalPosition, VecModel};
 use std::cell::RefCell;
@@ -22,6 +22,7 @@ pub struct Callbacks {
     /// Row and the index of the chosen input.
     pub input: Box<dyn Fn(usize, usize)>,
     pub settings: Box<dyn Fn()>,
+    pub quick: Box<dyn Fn(QuickAction)>,
     pub closed: Box<dyn Fn()>,
 }
 
@@ -82,6 +83,8 @@ pub fn show(
         close();
         (c.settings)();
     });
+    let c = callbacks.clone();
+    ui.on_quick_action(move |action| (c.quick)(action));
     // Shown in place: Windows' own open transition (a short fade and zoom) is the animation.
     ui.window().set_position(position(&ui, anchor));
     let weak = ui.as_weak();
@@ -125,12 +128,13 @@ pub fn reposition(anchor: Option<RECT>) {
     OPEN.with_borrow_mut(|open| {
         if let Some(flyout) = open {
             flyout.anchor = anchor;
-            flyout
-                .ui
-                .window()
-                .set_position(position(&flyout.ui, anchor));
+            fit(flyout);
         }
     });
+}
+
+pub fn set_quick(quick: Quick) {
+    OPEN.with_borrow(|open| open.iter().for_each(|f| f.ui.set_quick(quick.clone())));
 }
 
 /// Shows `panel` under row `row`, or none for -1, resizing the flyout upwards.
@@ -140,19 +144,27 @@ pub fn set_panel(row: i32, panel: MonitorControls) {
         let resize = f.ui.get_expanded() != row;
         f.ui.set_panel(panel);
         f.ui.set_expanded(row);
-        if resize && let Some(hwnd) = crate::ui::hwnd(f.ui.window()) {
-            let at = position(&f.ui, f.anchor);
-            let scale = f.ui.window().scale_factor();
-            let size = |l: f32| (l * scale).round() as i32;
-            let (w, h) = (
-                size(f.ui.get_flyout_width()),
-                size(f.ui.get_flyout_height()),
-            );
-            // One call, so it is never shown at its new size in its old place.
-            let flags = SWP_NOZORDER | SWP_NOACTIVATE;
-            let _ = unsafe { SetWindowPos(hwnd, None, at.x, at.y, w, h, flags) };
+        if resize {
+            fit(f);
         }
     });
+}
+
+/// Sizes the flyout for its content and places it in the corner of the work area.
+fn fit(f: &OpenFlyout) {
+    let Some(hwnd) = crate::ui::hwnd(f.ui.window()) else {
+        return;
+    };
+    let at = position(&f.ui, f.anchor);
+    let scale = f.ui.window().scale_factor();
+    let size = |l: f32| (l * scale).round() as i32;
+    let (w, h) = (
+        size(f.ui.get_flyout_width()),
+        size(f.ui.get_flyout_height()),
+    );
+    // One call, so it is never shown at its new size in its old place.
+    let flags = SWP_NOZORDER | SWP_NOACTIVATE;
+    let _ = unsafe { SetWindowPos(hwnd, None, at.x, at.y, w, h, flags) };
 }
 
 /// The panel while the monitor is read.

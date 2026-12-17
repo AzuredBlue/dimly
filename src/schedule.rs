@@ -66,6 +66,30 @@ impl App {
         self.set_group(group, value);
     }
 
+    /// Takes back the displays the user moved, fading them to where the schedule has them now.
+    pub fn resume_schedule(&mut self) {
+        for e in &mut self.entries {
+            e.held_at = None;
+        }
+        self.reschedule();
+    }
+
+    /// Whether a display was moved since the schedule last set it, so it is left alone for now.
+    pub fn off_schedule(&self) -> bool {
+        if !self.config.schedule_on || self.config.schedule.is_empty() {
+            return false;
+        }
+        let now = now();
+        let (last, next) = self.around(now);
+        let Some(current) = next.filter(|n| n.window <= now).or(last) else {
+            return false;
+        };
+        let window = current.window;
+        self.entries
+            .iter()
+            .any(|e| e.held_at.is_some_and(|t| t >= window))
+    }
+
     /// Works out from the clock what the schedule should be doing now.
     pub fn reschedule(&mut self) {
         self.schedule.fade = None;
@@ -418,10 +442,7 @@ pub fn bind(ui: &SettingsWindow) {
         with_app(|a| {
             a.config.schedule_on = on;
             a.config.save();
-            for e in &mut a.entries {
-                e.held_at = None;
-            }
-            a.reschedule();
+            a.resume_schedule();
         })
     });
     ui.on_transition_selected(|i| {

@@ -29,7 +29,7 @@ use std::mem::transmute;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use tray::{Tray, WM_TRAY};
-use ui::{DisplaySettings, MonitorControls, Row};
+use ui::{DisplaySettings, MonitorControls, Quick, QuickAction, Row};
 use windows::Win32::Foundation::{
     ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM,
 };
@@ -182,12 +182,25 @@ impl App {
             for (r, group) in self.groups.iter().enumerate() {
                 model.set_row_data(r, self.row(group));
             }
+            self.show_quick();
             #[cfg(feature = "trace")]
             trace::event(&format!(
                 "ready {:?} failed {:?}",
                 model.iter().map(|r| r.ready).collect::<Vec<_>>(),
                 model.iter().map(|r| r.failed).collect::<Vec<_>>()
             ));
+        }
+    }
+
+    fn show_quick(&self) {
+        if self.rows.is_some() {
+            let shown = (0..self.entries.len()).filter(|&i| !self.prefs(i).hidden);
+            flyout::set_quick(Quick {
+                link: shown.count() > 1,
+                linked: self.config.linked,
+                refreshing: COMPLETE.get().is_none(),
+                resume: self.off_schedule(),
+            });
         }
     }
 
@@ -313,6 +326,7 @@ fn open_flyout() {
                 with_app(|a| {
                     let group = a.groups[row].clone();
                     a.set_manual(&group, v);
+                    a.show_quick();
                 })
             }),
             preset: Box::new(|v| set_all(|_| v as i32)),
@@ -333,6 +347,19 @@ fn open_flyout() {
             }),
             input: Box::new(select_input),
             settings: Box::new(open_settings),
+            quick: Box::new(|action| match action {
+                QuickAction::Link => set_linked(!with_app(|a| a.config.linked)),
+                QuickAction::Refresh => {
+                    if let Some(hwnd) = TRAY.with_borrow(|t| t.as_ref().map(Tray::hwnd)) {
+                        reenumerate(hwnd);
+                        with_app(|a| a.show_quick());
+                    }
+                }
+                QuickAction::Resume => with_app(|a| {
+                    a.resume_schedule();
+                    a.show_quick();
+                }),
+            }),
             closed: Box::new(|| {
                 with_app(|a| {
                     a.rows = None;
@@ -345,6 +372,7 @@ fn open_flyout() {
             }),
         },
     );
+    with_app(|a| a.show_quick());
     // A display missing or not answering gets another chance when the user looks for it.
     let recent = ENUMERATED_AT
         .get()
@@ -472,14 +500,7 @@ fn open_settings() {
                 a.config.save();
             })
         },
-        |linked| {
-            with_app(|a| {
-                a.config.linked = linked;
-                a.linked_value = None;
-                a.config.save();
-                a.schedule_changed();
-            })
-        },
+        set_linked,
         // By id: the displays may have been enumerated again since the window opened.
         move |i, d| {
             with_app(|a| {
@@ -499,6 +520,28 @@ fn open_settings() {
             })
         },
     );
+}
+
+/// Links or unlinks the displays, from the flyout or the settings.
+fn set_linked(linked: bool) {
+    let open = with_app(|a| {
+        a.config.linked = linked;
+        a.linked_value = None;
+        a.config.save();
+        if let Some(rows) = &a.rows {
+            a.panel = None;
+            a.groups = a.groups();
+            rows.set_vec(a.groups.iter().map(|g| a.row(g)).collect::<Vec<_>>());
+        }
+        a.schedule_changed();
+        a.show_quick();
+        a.rows.is_some()
+    });
+    if open {
+        flyout::set_panel(-1, MonitorControls::default());
+        flyout::reposition(TRAY.with_borrow(|t| t.as_ref().and_then(Tray::icon_rect)));
+    }
+    settings::set_linked(linked);
 }
 
 fn on_brightness(hwnd: HWND, key: usize, monitor: isize) {
@@ -596,6 +639,7 @@ fn set_all(to: impl Fn(i32) -> i32) {
                 model.set_row_data(r, a.row(group));
             }
         }
+        a.show_quick();
     });
     defer(show_osd);
 }
@@ -697,7 +741,7 @@ fn reenumerate(hwnd: HWND) {
 
 fn rebuild(displays: Vec<display::Display>, complete: bool, hwnd: HWND) {
     COMPLETE.set(Some(complete));
-    let size_changed = with_app(|a| {
+    let (size_changed, panel) = with_app(|a| {
         let old_groups = std::mem::take(&mut a.groups);
         let old = std::mem::take(&mut a.entries);
         a.entries = entries(displays, hwnd, &old);
@@ -718,6 +762,8 @@ fn rebuild(displays: Vec<display::Display>, complete: bool, hwnd: HWND) {
                 rows.set_vec(a.groups.iter().map(|g| a.row(g)).collect::<Vec<_>>());
             }
         }
+        // Its displays have new workers, which the open panel does not hear from.
+        let panel = a.panel.take().is_some();
         a.watch_hung();
         a.schedule_changed();
         #[cfg(feature = "trace")]
@@ -729,8 +775,12 @@ fn rebuild(displays: Vec<display::Display>, complete: bool, hwnd: HWND) {
                 .map(|e| (e.key, e.id.as_str(), e.value, e.failed))
                 .collect::<Vec<_>>()
         ));
-        size_changed
+        a.show_quick();
+        (size_changed, panel)
     });
+    if panel {
+        flyout::set_panel(-1, MonitorControls::default());
+    }
     RESTORE.with(|t| {
         t.start(TimerMode::SingleShot, RESTORE_AGAIN, || {
             with_app(App::restore)

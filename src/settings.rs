@@ -25,6 +25,10 @@ pub fn restyle() {
     });
 }
 
+pub fn set_linked(linked: bool) {
+    OPEN.with_borrow(|w| w.iter().for_each(|ui| ui.set_linked(linked)));
+}
+
 pub struct Preferences {
     pub linked: bool,
     pub step: u32,

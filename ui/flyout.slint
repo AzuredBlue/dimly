@@ -1,3 +1,4 @@
+import { Palette } from "std-widgets.slint";
 import { Style } from "style.slint";
 import { Icon, LevelSlider, PushButton, Segmented, SettingsButton, ValueSlider } from "controls.slint";
 
@@ -20,6 +21,18 @@ export struct MonitorControls {
     inputs: [string],
     input: int,
 }
+
+/// What the quick settings beside the settings button offer.
+export struct Quick {
+    /// More than one display is shown, so they can be linked.
+    link: bool,
+    linked: bool,
+    refreshing: bool,
+    /// A display was moved off the schedule, which can take it back.
+    resume: bool,
+}
+
+export enum QuickAction { link, refresh, resume }
 
 component Level inherits Text {
     in property <Row> display;
@@ -163,8 +176,36 @@ component MonitorPanel inherits VerticalLayout {
     }
 }
 
+component QuickButton inherits TouchArea {
+    in property <string> icon;
+    in property <bool> checked;
+    in property <bool> spinning;
+    width: Style.material ? 44px : 40px;
+    Rectangle {
+        width: Style.material ? 40px : 32px;
+        height: self.width;
+        border-radius: !Style.material ? 4px : root.pressed ? 12px : 20px;
+        animate border-radius { duration: 300ms; easing: ease-out-back; }
+        background: !root.checked ? transparent : Style.material ? Style.primary : Style.accent;
+        Rectangle {
+            border-radius: parent.border-radius;
+            background: root.pressed ? Style.pressed : root.has-hover ? Style.hover : transparent;
+        }
+    }
+    Icon {
+        text: root.icon;
+        color: !root.checked ? (Style.material ? Style.secondary : Style.text) : Style.material ? Style.on-primary : Palette.accent-foreground;
+        transform-rotation: root.spinning ? mod(animation-tick() / 1ms, 1000) * 0.36deg : 0deg;
+    }
+}
+
 component Bar inherits Rectangle {
+    in property <Quick> quick;
     callback open-settings();
+    callback quick-action(QuickAction);
+    property <string> hint: link.has-hover ? (quick.linked ? "Unlink displays" : "Link displays")
+        : refresh.has-hover ? "Refresh displays" : resume.has-hover ? "Resume schedule" : "";
+    property <length> quick-width: ((quick.link ? 1 : 0) + 1 + (quick.resume ? 1 : 0)) * refresh.width;
     height: Style.bar-height;
     background: Style.bar-background;
     Rectangle {
@@ -177,15 +218,47 @@ component Bar inherits Rectangle {
         padding-right: Style.bar-end-pad;
         padding-top: Style.bar-height - 40px;
         Text {
-            text: "Brightness";
-            font-size: Style.title-size;
-            font-weight: Style.title-weight;
-            color: Style.title-color;
+            text: root.hint == "" ? "Brightness" : root.hint;
+            font-size: root.hint == "" ? Style.title-size : min(Style.title-size, 14px);
+            font-weight: root.hint == "" ? Style.title-weight : 400;
+            color: root.hint == "" ? Style.title-color : Style.secondary;
             vertical-alignment: center;
             horizontal-stretch: 1;
         }
-        SettingsButton {
-            clicked => { root.open-settings(); }
+        // The quick settings slide out while the pointer is over them or the settings button.
+        region := TouchArea {
+            HorizontalLayout {
+                Rectangle {
+                    clip: true;
+                    width: region.has-hover ? root.quick-width : 0;
+                    animate width { duration: 250ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); delay: region.has-hover ? 0ms : 300ms; }
+                    HorizontalLayout {
+                        x: parent.width - root.quick-width;
+                        width: root.quick-width;
+                        link := QuickButton {
+                            width: root.quick.link ? refresh.width : 0;
+                            visible: root.quick.link;
+                            icon: "\u{E71B}";
+                            checked: root.quick.linked;
+                            clicked => { root.quick-action(QuickAction.link); }
+                        }
+                        refresh := QuickButton {
+                            icon: "\u{E72C}";
+                            spinning: root.quick.refreshing;
+                            clicked => { root.quick-action(QuickAction.refresh); }
+                        }
+                        resume := QuickButton {
+                            width: root.quick.resume ? refresh.width : 0;
+                            visible: root.quick.resume;
+                            icon: "\u{E823}";
+                            clicked => { root.quick-action(QuickAction.resume); }
+                        }
+                    }
+                }
+                SettingsButton {
+                    clicked => { root.open-settings(); }
+                }
+            }
         }
     }
 }
@@ -198,6 +271,7 @@ export component Flyout inherits Window {
     /// The row whose monitor controls are shown, or -1.
     in property <int> expanded: -1;
     in property <MonitorControls> panel;
+    in property <Quick> quick;
     callback set-brightness(int, int);
     callback preset(int);
     callback expand(int);
@@ -205,6 +279,7 @@ export component Flyout inherits Window {
     callback input-selected(int, int);
     callback dismiss();
     callback open-settings();
+    callback quick-action(QuickAction);
     property <int> row-count: max(rows.length, 1);
     // Fixed so the size is known before the window exists and it can be created in place.
     out property <length> flyout-width: 320px;
@@ -229,7 +304,9 @@ export component Flyout inherits Window {
 
         VerticalLayout {
             if Style.bar-on-top: Bar {
+                quick: root.quick;
                 open-settings => { root.open-settings(); }
+                quick-action(a) => { root.quick-action(a); }
             }
             VerticalLayout {
                 padding: Style.pad;
@@ -268,7 +345,9 @@ export component Flyout inherits Window {
                 }
             }
             if !Style.bar-on-top: Bar {
+                quick: root.quick;
                 open-settings => { root.open-settings(); }
+                quick-action(a) => { root.quick-action(a); }
             }
         }
     }
