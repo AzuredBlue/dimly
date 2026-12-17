@@ -12,6 +12,7 @@ use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint,
 };
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+use windows::Win32::UI::Input::Ime::ImmDisableIME;
 use windows::Win32::UI::WindowsAndMessaging::{
     IsWindowVisible, SPI_GETCLIENTAREAANIMATION, SWP_NOACTIVATE, SWP_NOREDRAW, SWP_NOSIZE,
     SWP_NOZORDER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetWindowPos, SystemParametersInfoW,
@@ -25,6 +26,9 @@ thread_local! {
 }
 
 pub fn init() {
+    // Input methods load Windows' text-input stack (~3 MB that stays) the first time a window takes
+    // focus, as the flyout does. City search is in Latin script; display names can be pasted.
+    let _ = unsafe { ImmDisableIME(0) };
     slint::BackendSelector::new()
         .backend_name("winit".into())
         .renderer_name("skia-software".into())
