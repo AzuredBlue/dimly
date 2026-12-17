@@ -149,6 +149,8 @@ component MonitorPanel inherits VerticalLayout {
         if root.controls.inputs.length > 0: Segmented {
             horizontal-stretch: 1;
             model: root.controls.inputs;
+            // A stray arrow key would switch the monitor away from this PC.
+            keyboard: false;
             // Segments share what is left of the line; Windows' have a 1 px frame, Material's 2 px gaps.
             segment-width: (root.line-width - input.label-width - input.spacing - (Style.material ? (self.model.length - 1) * 2px : 2px))
                 / self.model.length;

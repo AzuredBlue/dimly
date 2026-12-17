@@ -425,6 +425,8 @@ export component Segmented inherits VerticalLayout {
     in property <[string]> model;
     in property <int> current-index;
     in property <length> segment-width: Style.material ? 100px : 84px;
+    /// Whether Tab reaches it and the arrow keys change it.
+    in property <bool> keyboard: true;
     callback selected(int);
     alignment: center;
 
@@ -500,6 +502,7 @@ export component Segmented inherits VerticalLayout {
         fs := FocusScope {
             x: 0;
             width: 0;
+            enabled: root.keyboard;
             key-pressed(event) => {
                 if event.text == Key.LeftArrow {
                     root.select(root.current-index - 1);

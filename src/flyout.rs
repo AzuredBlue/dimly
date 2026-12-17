@@ -1,12 +1,14 @@
 use crate::display::Controls;
 use crate::ui::{Flyout, MonitorControls, Row, Style};
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
-use slint::{ComponentHandle, LogicalSize, ModelRc, PhysicalPosition, VecModel};
+use slint::{ComponentHandle, ModelRc, PhysicalPosition, VecModel};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 use windows::Win32::Foundation::RECT;
-use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
+use windows::Win32::UI::WindowsAndMessaging::{
+    SWP_NOACTIVATE, SWP_NOZORDER, SetForegroundWindow, SetWindowPos,
+};
 
 /// Logical pixels between the flyout and the work area edges.
 const MARGIN: f32 = 12.0;
@@ -138,13 +140,17 @@ pub fn set_panel(row: i32, panel: MonitorControls) {
         let resize = f.ui.get_expanded() != row;
         f.ui.set_panel(panel);
         f.ui.set_expanded(row);
-        if resize {
-            let window = f.ui.window();
-            window.set_size(LogicalSize::new(
-                f.ui.get_flyout_width(),
-                f.ui.get_flyout_height(),
-            ));
-            window.set_position(position(&f.ui, f.anchor));
+        if resize && let Some(hwnd) = crate::ui::hwnd(f.ui.window()) {
+            let at = position(&f.ui, f.anchor);
+            let scale = f.ui.window().scale_factor();
+            let size = |l: f32| (l * scale).round() as i32;
+            let (w, h) = (
+                size(f.ui.get_flyout_width()),
+                size(f.ui.get_flyout_height()),
+            );
+            // One call, so it is never shown at its new size in its old place.
+            let flags = SWP_NOZORDER | SWP_NOACTIVATE;
+            let _ = unsafe { SetWindowPos(hwnd, None, at.x, at.y, w, h, flags) };
         }
     });
 }
