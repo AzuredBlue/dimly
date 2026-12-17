@@ -8,11 +8,22 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 
 /// The actions on the Hotkeys page, in order, with their icon and title.
-const ACTIONS: [(Action, &str, &str); 3] = [
-    (Action::Up, "\u{E706}", "Increase brightness"),
-    (Action::Down, "\u{EC8A}", "Decrease brightness"),
-    (Action::Off, "\u{E7F4}", "Turn off displays"),
-];
+fn actions(config: &Config) -> Vec<(Action, &'static str, String)> {
+    let mut actions = vec![
+        (Action::Up, "\u{E706}", "Increase brightness".into()),
+        (Action::Down, "\u{EC8A}", "Decrease brightness".into()),
+        (Action::Off, "\u{E7F4}", "Turn off displays".into()),
+    ];
+    let presets = config.presets.iter().map(|&v| {
+        (
+            Action::Preset(v),
+            "\u{E734}",
+            format!("Set brightness to {v}%"),
+        )
+    });
+    actions.extend(presets);
+    actions
+}
 
 const IN_USE: &str = "In use by another app";
 const USED_BY_OTHER: &str = "Used by the other shortcut";
@@ -104,6 +115,7 @@ pub fn pressed(id: usize) {
         Some(Action::Up) => crate::adjust_all(crate::with_app(|a| a.config.step as i32)),
         Some(Action::Down) => crate::adjust_all(-crate::with_app(|a| a.config.step as i32)),
         Some(Action::Off) => crate::turn_off_displays(),
+        Some(Action::Preset(v)) => crate::set_all(|_| v as i32),
         None => {}
     }
 }
@@ -132,7 +144,16 @@ pub fn bind(ui: &SettingsWindow) {
 }
 
 fn action(row: i32) -> Action {
-    ACTIONS[row as usize].0
+    crate::with_app(|a| actions(&a.config)[row as usize].0)
+}
+
+/// Drops the hotkeys of removed presets and lists the presets' rows.
+pub fn presets_changed(ui: &SettingsWindow, config: &mut Config) {
+    let presets = &config.presets;
+    let removed = |h: &Hotkey| matches!(h.action, Action::Preset(v) if !presets.contains(&v));
+    config.hotkeys.retain(|h| !removed(h));
+    register(&config.hotkeys);
+    refresh(ui, config, None);
 }
 
 /// Starts recording the shortcut in `row`, or stops recording if -1. Hotkeys are off while
@@ -210,7 +231,7 @@ fn used_by_other(config: &Config, action: Action, shortcut: (u32, u32)) -> bool 
 
 /// Shows each action's shortcut, with `error` or why it is not registered.
 fn refresh(ui: &SettingsWindow, config: &Config, error: Option<(Action, &str)>) {
-    let rows = ACTIONS.map(|(action, icon, title)| {
+    let rows = actions(config).into_iter().map(|(action, icon, title)| {
         let hotkey = config.hotkeys.iter().find(|h| h.action == action);
         let failed = FAILED.with_borrow(|f| f.contains(&action));
         let message = match (error, hotkey) {

@@ -1,5 +1,5 @@
 import { Style } from "style.slint";
-import { Icon, LevelSlider, SettingsButton } from "controls.slint";
+import { Icon, LevelSlider, PushButton, SettingsButton } from "controls.slint";
 
 export struct Row {
     name: string,
@@ -99,13 +99,16 @@ component Bar inherits Rectangle {
 export component Flyout inherits Window {
     in property <[Row]> rows;
     in property <int> step: 2;
+    in property <[int]> presets;
     callback set-brightness(int, int);
+    callback preset(int);
     callback dismiss();
     callback open-settings();
     property <int> row-count: max(rows.length, 1);
     // Fixed so the size is known before the window exists and it can be created in place.
     out property <length> flyout-width: 320px;
-    out property <length> flyout-height: 2 * Style.pad + row-count * Style.row-height + (row-count - 1) * Style.row-gap + Style.bar-height;
+    out property <length> flyout-height: 2 * Style.pad + row-count * Style.row-height + (row-count - 1) * Style.row-gap + Style.bar-height
+        + (presets.length > 0 ? Style.row-gap + Style.preset-height : 0);
     no-frame: true;
     title: "Dimly";
     width: flyout-width;
@@ -140,6 +143,15 @@ export component Flyout inherits Window {
                     color: Style.secondary;
                     horizontal-alignment: center;
                     vertical-alignment: center;
+                }
+                if presets.length > 0: HorizontalLayout {
+                    height: Style.preset-height;
+                    spacing: 8px;
+                    for p in presets: PushButton {
+                        horizontal-stretch: 1;
+                        text: "\{p}%";
+                        clicked => { root.preset(p); }
+                    }
                 }
             }
             if !Style.bar-on-top: Bar {

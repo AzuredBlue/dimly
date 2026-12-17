@@ -273,7 +273,7 @@ fn open_flyout() {
     }
     osd::close();
     let anchor = TRAY.with_borrow(|t| t.as_ref().and_then(Tray::icon_rect));
-    let (rows, step, stuck) = with_app(|a| {
+    let (rows, presets, step, stuck) = with_app(|a| {
         for e in &a.entries {
             e.worker.refresh();
         }
@@ -282,10 +282,11 @@ fn open_flyout() {
         a.rows = Some(rows.clone());
         a.watch_hung();
         let stuck = COMPLETE.get() == Some(false) || a.entries.iter().any(|e| e.failed);
-        (rows, a.config.wheel_step(), stuck)
+        (rows, a.config.presets.clone(), a.config.wheel_step(), stuck)
     });
     flyout::show(
         rows,
+        &presets,
         step,
         anchor,
         flyout::Callbacks {
@@ -295,6 +296,7 @@ fn open_flyout() {
                     a.set_manual(&group, v);
                 })
             }),
+            preset: Box::new(|v| set_all(|_| v as i32)),
             settings: Box::new(open_settings),
             closed: Box::new(|| {
                 with_app(|a| {
@@ -466,12 +468,17 @@ fn restyle() {
 }
 
 fn adjust_all(delta: i32) {
+    set_all(|value| value + delta);
+}
+
+/// Sets every shown row to `to` of its value, clamped to 0-100.
+fn set_all(to: impl Fn(i32) -> i32) {
     with_app(|a| {
         let groups = a.groups();
         for group in &groups {
             let row = a.row(group);
             if row.ready {
-                let value = row.value + delta;
+                let value = to(row.value);
                 a.set_manual(group, value.clamp(0, 100) as u32);
             }
         }

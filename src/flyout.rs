@@ -12,6 +12,7 @@ const MARGIN: f32 = 12.0;
 
 pub struct Callbacks {
     pub set: Box<dyn Fn(usize, u32)>,
+    pub preset: Box<dyn Fn(u32)>,
     pub settings: Box<dyn Fn()>,
     pub closed: Box<dyn Fn()>,
 }
@@ -30,10 +31,19 @@ pub fn is_open() -> bool {
 }
 
 pub fn restyle() {
-    OPEN.with_borrow(|o| o.iter().for_each(|o| crate::ui::style(o.ui.global::<Style>())));
+    OPEN.with_borrow(|o| {
+        o.iter()
+            .for_each(|o| crate::ui::style(o.ui.global::<Style>()))
+    });
 }
 
-pub fn show(rows: Rc<VecModel<Row>>, step: i32, anchor: Option<RECT>, callbacks: Callbacks) {
+pub fn show(
+    rows: Rc<VecModel<Row>>,
+    presets: &[u32],
+    step: i32,
+    anchor: Option<RECT>,
+    callbacks: Callbacks,
+) {
     if is_open() {
         return;
     }
@@ -46,6 +56,11 @@ pub fn show(rows: Rc<VecModel<Row>>, step: i32, anchor: Option<RECT>, callbacks:
     ui.set_step(step);
     let c = callbacks.clone();
     ui.on_set_brightness(move |i, v| (c.set)(i as usize, v as u32));
+    ui.set_presets(ModelRc::new(VecModel::from_iter(
+        presets.iter().map(|&p| p as i32),
+    )));
+    let c = callbacks.clone();
+    ui.on_preset(move |v| (c.preset)(v as u32));
     ui.on_dismiss(close);
     let c = callbacks.clone();
     ui.on_open_settings(move || {

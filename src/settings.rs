@@ -19,7 +19,10 @@ pub fn is_open() -> bool {
 
 /// Applies a new accent colour to the open window.
 pub fn restyle() {
-    OPEN.with_borrow(|w| w.iter().for_each(|ui| crate::ui::style(ui.global::<Style>())));
+    OPEN.with_borrow(|w| {
+        w.iter()
+            .for_each(|ui| crate::ui::style(ui.global::<Style>()))
+    });
 }
 
 pub struct Preferences {
@@ -76,8 +79,24 @@ pub fn show(
     ui.on_check_updates(|| unsafe {
         use windows::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
         let url = windows::core::w!("https://github.com/AzuredBlue/dimly/releases");
-        ShellExecuteW(None, windows::core::w!("open"), url, None, None, SW_SHOWNORMAL);
+        ShellExecuteW(
+            None,
+            windows::core::w!("open"),
+            url,
+            None,
+            None,
+            SW_SHOWNORMAL,
+        );
     });
+    let weak = ui.as_weak();
+    ui.on_preset_added(move |v| edit_presets(&weak, |p| p.push(v as u32)));
+    let weak = ui.as_weak();
+    ui.on_preset_removed(move |i| {
+        edit_presets(&weak, |p| {
+            p.remove(i as usize);
+        })
+    });
+    crate::with_app(|a| ui.set_presets(presets(&a.config.presets)));
     ui.set_invert_scroll(prefs.invert_scroll);
     ui.on_invert_scroll_toggled(|invert| {
         crate::with_app(|a| {
@@ -134,6 +153,24 @@ pub fn show(
         });
     }
     OPEN.set(Some(ui));
+}
+
+fn presets(values: &[u32]) -> ModelRc<i32> {
+    ModelRc::new(VecModel::from_iter(values.iter().map(|&v| v as i32)))
+}
+
+fn edit_presets(ui: &slint::Weak<SettingsWindow>, edit: impl FnOnce(&mut Vec<u32>)) {
+    let Some(ui) = ui.upgrade() else { return };
+    crate::with_app(|a| {
+        let p = &mut a.config.presets;
+        edit(p);
+        p.sort();
+        p.dedup();
+        p.truncate(config::MAX_PRESETS);
+        ui.set_presets(presets(p));
+        crate::hotkeys::presets_changed(&ui, &mut a.config);
+        a.config.save();
+    });
 }
 
 /// The logo's size, which Slint requests for the window icon.

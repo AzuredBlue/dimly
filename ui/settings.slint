@@ -295,6 +295,10 @@ export component SettingsWindow inherits Window {
     in-out property <bool> material;
     callback material-toggled(bool);
     callback check-updates();
+    in property <[int]> presets;
+    in-out property <int> new-preset: 50;
+    callback preset-added(int);
+    callback preset-removed(int);
     callback invert-scroll-toggled(bool);
     in-out property <int> osd-position;
     in-out property <[DisplaySettings]> displays;
@@ -517,6 +521,37 @@ export component SettingsWindow inherits Window {
                         current-index <=> root.osd-position;
                         width: 168px;
                         selected(_) => { root.osd-position-changed(self.current-index); }
+                    }
+                }
+            }
+            Card {
+                Setting {
+                    icon: "\u{E734}";
+                    title: "Presets";
+                    description: "Buttons in the flyout that set every display";
+                    if root.presets.length < 5: NumberBox {
+                        width: 90px;
+                        minimum: 0;
+                        maximum: 100;
+                        value <=> root.new-preset;
+                    }
+                    if root.presets.length < 5: VerticalLayout {
+                        alignment: center;
+                        PushButton {
+                            text: "Add";
+                            clicked => { root.preset-added(root.new-preset); }
+                        }
+                    }
+                }
+                for p[i] in root.presets: VerticalLayout {
+                    Divider { }
+                    SubSetting {
+                        title: "\{p}%";
+                        IconButton {
+                            icon: "\u{E711}";
+                            accessible-label: "Remove preset";
+                            clicked => { root.preset-removed(i); }
+                        }
                     }
                 }
             }

@@ -27,7 +27,11 @@ pub struct Config {
     /// Sorted by time; the schedule reorders it by today's sunrise and sunset.
     pub schedule: Vec<Point>,
     pub hotkeys: Vec<Hotkey>,
+    /// Brightness levels offered in the flyout, ascending; at most `MAX_PRESETS`.
+    pub presets: Vec<u32>,
 }
+
+pub const MAX_PRESETS: usize = 5;
 
 pub const SUNRISE: u32 = 1440;
 pub const SUNSET: u32 = 1470;
@@ -46,14 +50,26 @@ pub enum Action {
     Up,
     Down,
     Off,
+    /// Sets every display to this level.
+    Preset(u32),
 }
 
 impl Action {
-    pub fn name(self) -> &'static str {
+    pub fn name(self) -> String {
         match self {
-            Action::Up => "up",
-            Action::Down => "down",
-            Action::Off => "off",
+            Action::Up => "up".into(),
+            Action::Down => "down".into(),
+            Action::Off => "off".into(),
+            Action::Preset(v) => format!("preset-{v}"),
+        }
+    }
+
+    fn parse(name: &str) -> Option<Self> {
+        match name {
+            "up" => Some(Action::Up),
+            "down" => Some(Action::Down),
+            "off" => Some(Action::Off),
+            _ => Some(Action::Preset(name.strip_prefix("preset-")?.parse().ok()?)),
         }
     }
 }
@@ -156,6 +172,15 @@ impl Config {
                         .unwrap_or(20)
                         .min(100);
                 }
+                (Some("preset"), Some(value), _) => {
+                    if let Ok(v) = value.parse::<u32>()
+                        && v <= 100
+                        && !config.presets.contains(&v)
+                        && config.presets.len() < MAX_PRESETS
+                    {
+                        config.presets.push(v);
+                    }
+                }
                 (Some("city"), Some(id), _) => config.city = crate::solar::find(id),
                 (Some("schedule_on"), Some(value), _) => config.schedule_on = value == "1",
                 (Some("transition"), Some(value), _) => {
@@ -194,11 +219,8 @@ impl Config {
                     });
                 }
                 (Some("hotkey"), Some(action), Some(modifiers)) => {
-                    let action = match action {
-                        "up" => Action::Up,
-                        "down" => Action::Down,
-                        "off" => Action::Off,
-                        _ => continue,
+                    let Some(action) = Action::parse(action) else {
+                        continue;
                     };
                     let Ok(modifiers) = modifiers.parse() else {
                         continue;
@@ -216,6 +238,7 @@ impl Config {
             }
         }
         config.schedule.sort_by_key(|p| p.time);
+        config.presets.sort();
         config
     }
 
@@ -269,6 +292,9 @@ impl Config {
                 "display\t{}\t{}\t{}\t{}\t{}\t{}\n",
                 d.id, d.hidden as u8, d.name, d.offset, d.min, d.max
             );
+        }
+        for p in &self.presets {
+            text += &format!("preset\t{p}\n");
         }
         for h in &self.hotkeys {
             text += &format!("hotkey\t{}\t{}\t{}\n", h.action.name(), h.modifiers, h.vk);
