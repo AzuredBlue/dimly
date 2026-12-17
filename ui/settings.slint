@@ -346,11 +346,15 @@ export component SettingsWindow inherits Window {
     callback record-requested(int);
     callback shortcut-pressed(string, int);
     callback shortcut-cleared(int);
+    callback caption-changed();
+    out property <color> caption: Style.window;
     title: "Dimly";
     icon: root.logo;
     width: 800px;
     height: 600px;
-    background: Style.window;
+    background: caption;
+
+    changed caption => { root.caption-changed(); }
 
     public function set-dark(dark: bool) {
         Palette.color-scheme = dark ? ColorScheme.dark : ColorScheme.light;

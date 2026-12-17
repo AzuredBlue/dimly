@@ -132,9 +132,13 @@ pub fn show(
     // Slint only sets the small icon; the taskbar and Alt+Tab show this one. It is set on the first
     // event, once the native window exists.
     let mut icon = Icon::from_rgba(logo, LOGO_SIZE, LOGO_SIZE).ok();
+    let weak = ui.as_weak();
+    ui.on_caption_changed(move || weak.upgrade().iter().for_each(paint_caption));
+    let weak = ui.as_weak();
     ui.window().on_winit_window_event(move |window, _| {
         if let Some(icon) = icon.take() {
             window.with_winit_window(|w| w.set_taskbar_icon(Some(icon)));
+            weak.upgrade().iter().for_each(paint_caption);
         }
         EventResult::Propagate
     });
@@ -154,6 +158,20 @@ pub fn show(
         });
     }
     OPEN.set(Some(ui));
+}
+
+/// Gives the title bar the window's background colour.
+fn paint_caption(ui: &SettingsWindow) {
+    use windows::Win32::Graphics::Dwm::{DWMWA_CAPTION_COLOR, DwmSetWindowAttribute};
+    let Some(hwnd) = crate::ui::hwnd(ui.window()) else {
+        return;
+    };
+    let c = ui.get_caption();
+    let rgb = c.red() as u32 | (c.green() as u32) << 8 | (c.blue() as u32) << 16;
+    let _set =
+        unsafe { DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, (&raw const rgb).cast(), 4) };
+    #[cfg(feature = "trace")]
+    crate::trace::event(&format!("caption {rgb:06x} {_set:?}"));
 }
 
 fn presets(values: &[u32]) -> ModelRc<i32> {
