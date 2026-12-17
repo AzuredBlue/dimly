@@ -12,8 +12,10 @@ use windows::Win32::System::Time::SystemTimeToFileTime;
 
 pub const MINUTE: i64 = 60_000;
 pub const DAY: i64 = 24 * 60 * MINUTE;
-/// How long it takes to get back to the schedule after startup, sleep or a change to it.
+/// How long it takes to get back to the schedule after a change to it.
 const CATCH_UP: i64 = 2 * MINUTE;
+/// The same after startup, sleep or a display change, when a monitor may have come up at any level.
+const RESYNC: i64 = 3_000;
 /// The shortest time between two writes of a fade.
 const STEP: i64 = 3_000;
 
@@ -92,6 +94,15 @@ impl App {
 
     /// Works out from the clock what the schedule should be doing now.
     pub fn reschedule(&mut self) {
+        self.catch_up(CATCH_UP);
+    }
+
+    /// Like `reschedule`, but gets back to the schedule within seconds.
+    pub fn resync(&mut self) {
+        self.catch_up(RESYNC);
+    }
+
+    fn catch_up(&mut self, within: i64) {
         self.schedule.fade = None;
         self.schedule.timer.stop();
         if !self.config.schedule_on || self.config.schedule.is_empty() {
@@ -102,12 +113,12 @@ impl App {
         if let Some(next) = next
             && next.window <= now
         {
-            return self.fade_to(next, next.time.max(now + CATCH_UP));
+            return self.fade_to(next, next.time.max(now + within));
         }
         if let Some(last) = last
-            && next.is_none_or(|n| n.window > now + CATCH_UP)
+            && next.is_none_or(|n| n.window > now + within)
         {
-            self.fade_to(last, now + CATCH_UP);
+            self.fade_to(last, now + within);
         } else {
             self.arm(now);
         }
@@ -217,12 +228,14 @@ impl App {
                     let delta = m.to as i64 - from as i64;
                     let length = fade.end - start;
                     if delta != 0 {
-                        wake = wake.min(now + (length / delta.abs()).max(STEP));
+                        // A short fade, as after waking, writes more often.
+                        let step = (length / 10).clamp(100, STEP);
+                        wake = wake.min(now + (length / delta.abs()).max(step));
                     }
                     (from as i64 + delta * (now - start) / length) as u32
                 }
                 None => {
-                    wake = wake.min(now + STEP);
+                    wake = wake.min(now + ((fade.end - now) / 10).clamp(100, STEP));
                     continue;
                 }
             };
@@ -274,7 +287,7 @@ impl App {
             self.arm(next.time - 1);
         } else if now > next.time + MINUTE {
             // Slept or jumped past it.
-            self.reschedule();
+            self.resync();
         } else {
             self.fade_to(next, next.time);
         }
@@ -323,11 +336,20 @@ impl App {
 
     /// After a change to the schedule or to the displays it covers.
     pub fn schedule_changed(&mut self) {
+        self.refresh_schedule(CATCH_UP);
+    }
+
+    /// After the displays were enumerated again, as after waking.
+    pub fn displays_changed(&mut self) {
+        self.refresh_schedule(RESYNC);
+    }
+
+    fn refresh_schedule(&mut self, within: i64) {
         self.sort_schedule();
         if let Some(model) = &self.schedule.model {
             model.set_vec(self.cards());
         }
-        self.reschedule();
+        self.catch_up(within);
     }
 
     /// Orders the points as they happen today, sunrise and sunset at the city's times (last

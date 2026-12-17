@@ -762,7 +762,7 @@ fn rebuild(displays: Vec<display::Display>, complete: bool, hwnd: HWND) {
         // Its displays have new workers, which the open panel does not hear from.
         let panel = a.panel.take().is_some();
         a.watch_hung();
-        a.schedule_changed();
+        a.displays_changed();
         #[cfg(feature = "trace")]
         trace::event(&format!(
             "rebuild complete={complete} flyout={} {:?}",
@@ -1124,7 +1124,7 @@ fn main() {
         ui::init();
         with_app(App::reset_idle);
 
-        with_app(App::reschedule);
+        with_app(App::resync);
         with_app(App::watch_apps);
         #[cfg(feature = "trace")]
         if let Some((exe, ms)) = std::env::var("DIMLY_FRONT").ok().and_then(|v| {
