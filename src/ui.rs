@@ -12,6 +12,8 @@ use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint,
 };
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
+use windows::Win32::System::Memory::{SETPROCESSWORKINGSETSIZEEX_FLAGS, SetProcessWorkingSetSizeEx};
+use windows::Win32::System::Threading::GetCurrentProcess;
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Input::Ime::ImmDisableIME;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -25,12 +27,17 @@ thread_local! {
     // The attributes hook runs while a component is constructed, before its title is known.
     static CREATING_POPUP: Cell<bool> = const { Cell::new(false) };
     static MATERIAL: Cell<bool> = const { Cell::new(false) };
+    static TRIM: slint::Timer = slint::Timer::default();
+}
+
+/// Before the first window: input methods load Windows' text-input stack (~3 MB that stays) the
+/// first time a window takes focus, as the flyout does. City search is in Latin script; display
+/// names can be pasted.
+pub fn disable_input_methods() {
+    let _ = unsafe { ImmDisableIME(0) };
 }
 
 pub fn init() {
-    // Input methods load Windows' text-input stack (~3 MB that stays) the first time a window takes
-    // focus, as the flyout does. City search is in Latin script; display names can be pasted.
-    let _ = unsafe { ImmDisableIME(0) };
     slint::BackendSelector::new()
         .backend_name("winit".into())
         .renderer_name("skia-software".into())
@@ -87,6 +94,23 @@ fn accent() -> slint::Color {
     }
     let [r, g, b, _] = abgr.to_le_bytes();
     slint::Color::from_rgb_u8(r, g, b)
+}
+
+/// Gives Dimly's memory pages back to Windows once nothing is shown; they return when used.
+pub fn trim_soon() {
+    TRIM.with(|t| {
+        t.start(slint::TimerMode::SingleShot, Duration::from_secs(3), || {
+            if crate::flyout::is_open() || crate::osd::is_open() || crate::settings::is_open() {
+                return;
+            }
+            let flags = SETPROCESSWORKINGSETSIZEEX_FLAGS(0);
+            let _ = unsafe {
+                SetProcessWorkingSetSizeEx(GetCurrentProcess(), usize::MAX, usize::MAX, flags)
+            };
+            #[cfg(feature = "trace")]
+            crate::trace::event("trimmed");
+        })
+    });
 }
 
 pub fn hwnd(window: &slint::Window) -> Option<HWND> {

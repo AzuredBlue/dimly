@@ -100,6 +100,7 @@ pub fn close() {
     };
     let _ = ui.hide();
     (callbacks.closed)();
+    crate::ui::trim_soon();
     // This can run inside one of the flyout's own callbacks, so it is dropped afterwards.
     slint::Timer::single_shot(Duration::ZERO, move || drop(ui));
 }

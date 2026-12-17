@@ -72,6 +72,10 @@ pub fn show(rows: Vec<Row>, anchor: Option<RECT>, at: u32) {
     OPEN.set(Some((ui, timer, animation)));
 }
 
+pub fn is_open() -> bool {
+    OPEN.with_borrow(Option::is_some)
+}
+
 pub fn close() {
     let Some((ui, timer, animation)) = OPEN.take() else {
         return;
@@ -79,6 +83,7 @@ pub fn close() {
     animation.stop();
     let _ = ui.hide();
     // This can run from the timer's own callback, so both are dropped afterwards.
+    crate::ui::trim_soon();
     Timer::single_shot(Duration::ZERO, move || {
         drop((ui, timer));
         #[cfg(feature = "trace")]

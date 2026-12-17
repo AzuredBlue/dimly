@@ -496,7 +496,12 @@ fn enumerate() -> (Vec<display::Display>, bool) {
         return fake;
     }
     let (mut displays, ddc_complete, internal) = ddc::enumerate();
-    let (panels, wmi_complete) = wmi::enumerate();
+    // WMI only controls built-in panels, and its COM objects keep ~150 KB and seven DLLs loaded.
+    let (panels, wmi_complete) = if ddc_complete && internal == 0 {
+        (Vec::new(), true)
+    } else {
+        wmi::enumerate()
+    };
     let complete = ddc_complete
         && wmi_complete
         && panels.len() >= internal
@@ -844,6 +849,7 @@ fn main() {
             return;
         }
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        ui::disable_input_methods();
         TASKBAR_CREATED.set(RegisterWindowMessageW(w!("TaskbarCreated")));
         let instance = GetModuleHandleW(None).unwrap();
         let class = WNDCLASSW {
@@ -935,6 +941,7 @@ fn main() {
         if std::env::var_os("DIMLY_SETTINGS_SNAPSHOT").is_some() {
             defer(open_settings);
         }
+        ui::trim_soon();
         slint::run_event_loop_until_quit().unwrap();
         with_app(|a| {
             if a.idle.dimmed {

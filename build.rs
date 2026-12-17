@@ -2,6 +2,9 @@ include!("src/sun.rs");
 
 fn main() {
     slint_build::compile("ui/app.slint").unwrap();
+    // Skia links OpenGL, which the software renderer never calls; loading it costs ~400 KB.
+    println!("cargo:rustc-link-arg-bins=/DELAYLOAD:OPENGL32.dll");
+    println!("cargo:rustc-link-arg-bins=delayimp.lib");
     println!("cargo:rerun-if-changed=src/sun.rs");
     let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     let ico = out.join("dimly.ico");

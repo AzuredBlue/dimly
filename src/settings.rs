@@ -13,6 +13,10 @@ thread_local! {
     static OPEN: RefCell<Option<SettingsWindow>> = const { RefCell::new(None) };
 }
 
+pub fn is_open() -> bool {
+    OPEN.with_borrow(Option::is_some)
+}
+
 pub struct Preferences {
     pub linked: bool,
     pub step: u32,
@@ -86,6 +90,7 @@ pub fn show(
     ui.window().on_close_requested(|| {
         if let Some(ui) = OPEN.take() {
             crate::hotkeys::record(&ui, -1);
+            crate::ui::trim_soon();
             slint::Timer::single_shot(Duration::ZERO, move || {
                 drop(ui);
                 #[cfg(feature = "trace")]
