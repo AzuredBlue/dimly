@@ -11,7 +11,9 @@
 //! DIMLY_CLOCK=HH:MM gives the schedule a fake clock starting then; DIMLY_CLOCK_SCALE=N runs it
 //! N times as fast. DIMLY_MANUAL=HH:MM=value sets the first flyout row as the user would.
 //! DIMLY_JUMP=HH:MM=HH:MM changes the fake clock at the first time, like a change of system time.
-use crate::display::{Brightness, Display};
+//! DIMLY_EXPAND=<row> opens that flyout row's monitor controls; the snapshot waits for them.
+//! DIMLY_INPUT=<n> then picks its nth input.
+use crate::display::{Brightness, Controls, Display};
 use crate::flyout;
 use crate::ui::{Flyout, Osd};
 use slint::winit_030::WinitWindowAccessor;
@@ -117,6 +119,32 @@ impl Brightness for Fake {
             format!(" at {:02}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
         });
         log(&format!("fake {} set {percent}{at}", self.index));
+        Ok(())
+    }
+
+    fn has_controls(&self) -> bool {
+        true
+    }
+
+    /// The first fake display has every control, the others contrast only.
+    fn controls(&mut self) -> windows::core::Result<Controls> {
+        self.wait()?;
+        let first = self.index == 0;
+        Ok(Controls {
+            contrast: Some(70),
+            volume: first.then_some(30),
+            inputs: if first {
+                vec![0x0F, 0x11, 0x12]
+            } else {
+                Vec::new()
+            },
+            input: first.then_some(0x11),
+        })
+    }
+
+    fn set_control(&mut self, code: u8, value: u32) -> windows::core::Result<()> {
+        self.wait()?;
+        log(&format!("fake {} control {code:#04x} {value}", self.index));
         Ok(())
     }
 }
@@ -246,14 +274,39 @@ pub fn shown(start: Instant, ui: Weak<Flyout>) {
             "open {:.1} ms visible={visible:?}",
             start.elapsed().as_secs_f64() * 1000.0
         ));
-        if let Ok(path) = std::env::var("DIMLY_SNAPSHOT")
-            && let Ok(image) = flyout.window().take_snapshot()
-        {
-            let _ = save_bmp(&path, &image);
+        let expand = std::env::var("DIMLY_EXPAND")
+            .ok()
+            .and_then(|r| r.parse().ok());
+        if let Some(row) = expand {
+            crate::toggle_panel(row);
         }
-        if cycles() > 0 {
-            Timer::single_shot(CYCLE_OPEN, flyout::close);
-        }
+        let delay = Duration::from_millis(if expand.is_some() { 500 } else { 0 });
+        let ui = flyout.as_weak();
+        Timer::single_shot(delay, move || {
+            let Some(flyout) = ui.upgrade() else { return };
+            if let (Some(row), Some(n)) = (
+                expand,
+                std::env::var("DIMLY_INPUT")
+                    .ok()
+                    .and_then(|n| n.parse().ok()),
+            ) {
+                crate::select_input(row, n);
+            }
+            let size = flyout.window().size();
+            let at = flyout.window().position();
+            log(&format!(
+                "flyout {}x{} at {},{}",
+                size.width, size.height, at.x, at.y
+            ));
+            if let Ok(path) = std::env::var("DIMLY_SNAPSHOT")
+                && let Ok(image) = flyout.window().take_snapshot()
+            {
+                let _ = save_bmp(&path, &image);
+            }
+            if cycles() > 0 {
+                Timer::single_shot(CYCLE_OPEN, flyout::close);
+            }
+        });
     });
 }
 

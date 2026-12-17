@@ -424,6 +424,7 @@ export component Toggle {
 export component Segmented inherits VerticalLayout {
     in property <[string]> model;
     in property <int> current-index;
+    in property <length> segment-width: Style.material ? 100px : 84px;
     callback selected(int);
     alignment: center;
 
@@ -450,7 +451,7 @@ export component Segmented inherits VerticalLayout {
                 property <bool> end: i == root.model.length - 1;
                 property <length> outer: Style.material ? 20px : 3px;
                 property <length> inner: !Style.material ? 0 : self.on ? 20px : ta.pressed ? 4px : 8px;
-                width: Style.material ? 100px : 84px;
+                width: root.segment-width;
                 border-top-left-radius: self.start ? self.outer : self.inner;
                 border-bottom-left-radius: self.border-top-left-radius;
                 border-top-right-radius: self.end ? self.outer : self.inner;
@@ -478,7 +479,7 @@ export component Segmented inherits VerticalLayout {
                 HorizontalLayout {
                     alignment: center;
                     spacing: 6px;
-                    if Style.material && seg.on: Icon {
+                    if Style.material && seg.on && root.segment-width >= 100px: Icon {
                         text: "\u{E73E}";
                         color: Style.on-secondary-container;
                     }

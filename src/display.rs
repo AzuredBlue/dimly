@@ -1,11 +1,37 @@
 use std::collections::HashSet;
+use windows::Win32::Foundation::E_NOTIMPL;
 use windows::core::Result;
+
+pub const VCP_CONTRAST: u8 = 0x12;
+pub const VCP_INPUT: u8 = 0x60;
+pub const VCP_VOLUME: u8 = 0x62;
+
+/// A monitor's other DDC/CI controls; `None` where it has none.
+#[derive(Clone, Default)]
+pub struct Controls {
+    /// Percent.
+    pub contrast: Option<u32>,
+    pub volume: Option<u32>,
+    /// The MCCS input source codes it lists, and the current one.
+    pub inputs: Vec<u32>,
+    pub input: Option<u32>,
+}
 
 pub trait Brightness: Send {
     /// Current brightness in percent (0-100).
     fn get(&mut self) -> Result<u32>;
     /// Sets brightness in percent (0-100).
     fn set(&mut self, percent: u32) -> Result<()>;
+    fn has_controls(&self) -> bool {
+        false
+    }
+    fn controls(&mut self) -> Result<Controls> {
+        Err(E_NOTIMPL.into())
+    }
+    /// Contrast and volume in percent; the input as its MCCS code.
+    fn set_control(&mut self, _code: u8, _value: u32) -> Result<()> {
+        Err(E_NOTIMPL.into())
+    }
 }
 
 pub struct Display {

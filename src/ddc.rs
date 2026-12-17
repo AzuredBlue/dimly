@@ -5,13 +5,17 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::core::{BOOL, Error, Result};
 
-use crate::display::{Brightness, Display};
+use crate::display::{Brightness, Controls, Display, VCP_CONTRAST, VCP_INPUT, VCP_VOLUME};
 
 const VCP_BRIGHTNESS: u8 = 0x10;
 
 struct Monitor {
     handle: HANDLE,
     max: Option<u32>,
+    /// Read once: a capabilities request takes seconds.
+    inputs: Option<Vec<u32>>,
+    /// The raw maximum of contrast and of volume.
+    control_max: [u32; 2],
 }
 
 // SAFETY: the handle is not thread-affine and is owned by exactly one Monitor.
@@ -20,31 +24,50 @@ unsafe impl Send for Monitor {}
 impl Monitor {
     /// Returns the raw (current, max) brightness.
     fn read(&mut self) -> Result<(u32, u32)> {
-        let (mut current, mut max) = (0, 0);
-        let ok = unsafe {
-            GetVCPFeatureAndVCPFeatureReply(
-                self.handle,
-                VCP_BRIGHTNESS,
-                None,
-                &mut current,
-                Some(&mut max),
-            )
-        };
-        if ok == 0 {
-            return Err(Error::from_thread());
-        }
+        let (current, max) = self.read_vcp(VCP_BRIGHTNESS)?;
         if max == 0 {
             return Err(E_FAIL.into());
         }
         self.max = Some(max);
         Ok((current, max))
     }
+
+    fn read_vcp(&self, code: u8) -> Result<(u32, u32)> {
+        let (mut current, mut max) = (0, 0);
+        let ok = unsafe {
+            GetVCPFeatureAndVCPFeatureReply(self.handle, code, None, &mut current, Some(&mut max))
+        };
+        if ok == 0 {
+            return Err(Error::from_thread());
+        }
+        Ok((current, max))
+    }
+
+    fn write(&self, code: u8, raw: u32) -> Result<()> {
+        if unsafe { SetVCPFeature(self.handle, code, raw) } == 0 {
+            return Err(Error::from_thread());
+        }
+        Ok(())
+    }
+
+    /// A few tries, as monitors drop DDC/CI replies now and then.
+    fn read_again(&self, code: u8) -> Option<(u32, u32)> {
+        (0..3).find_map(|_| self.read_vcp(code).ok())
+    }
+}
+
+fn percent(current: u32, max: u32) -> u32 {
+    (current.min(max) * 100 + max / 2) / max.max(1)
+}
+
+fn raw(percent: u32, max: u32) -> u32 {
+    (percent.min(100) * max + 50) / 100
 }
 
 impl Brightness for Monitor {
     fn get(&mut self) -> Result<u32> {
         let (current, max) = self.read()?;
-        Ok((current.min(max) * 100 + max / 2) / max)
+        Ok(percent(current, max))
     }
 
     fn set(&mut self, percent: u32) -> Result<()> {
@@ -52,12 +75,83 @@ impl Brightness for Monitor {
             Some(max) => max,
             None => self.read()?.1,
         };
-        let raw = (percent.min(100) * max + 50) / 100;
-        if unsafe { SetVCPFeature(self.handle, VCP_BRIGHTNESS, raw) } == 0 {
-            return Err(Error::from_thread());
-        }
-        Ok(())
+        self.write(VCP_BRIGHTNESS, raw(percent, max))
     }
+
+    fn has_controls(&self) -> bool {
+        true
+    }
+
+    fn controls(&mut self) -> Result<Controls> {
+        let handle = self.handle;
+        let inputs = self
+            .inputs
+            .get_or_insert_with(|| capabilities(handle).map_or_else(Vec::new, |c| inputs(&c)));
+        let inputs = inputs.clone();
+        let mut level = |code, slot: usize| {
+            let (current, max) = self.read_again(code).filter(|r| r.1 > 0)?;
+            self.control_max[slot] = max;
+            Some(percent(current, max))
+        };
+        Ok(Controls {
+            contrast: level(VCP_CONTRAST, 0),
+            volume: level(VCP_VOLUME, 1),
+            input: self.read_again(VCP_INPUT).map(|r| r.0 & 0xff),
+            inputs,
+        })
+    }
+
+    fn set_control(&mut self, code: u8, value: u32) -> Result<()> {
+        let raw = match code {
+            VCP_CONTRAST => raw(value, self.control_max[0]),
+            VCP_VOLUME => raw(value, self.control_max[1]),
+            _ => value,
+        };
+        self.write(code, raw)
+    }
+}
+
+fn capabilities(handle: HANDLE) -> Option<String> {
+    let mut len = 0;
+    if unsafe { GetCapabilitiesStringLength(handle, &mut len) } == 0 || len == 0 {
+        return None;
+    }
+    let mut text = vec![0u8; len as usize];
+    if unsafe { CapabilitiesRequestAndCapabilitiesReply(handle, &mut text) } == 0 {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&text).into_owned())
+}
+
+/// The input codes in a capabilities string's `vcp(... 60(0F 11 12) ...)`.
+fn inputs(capabilities: &str) -> Vec<u32> {
+    let Some(start) = capabilities.to_ascii_lowercase().find("vcp(") else {
+        return Vec::new();
+    };
+    let vcp = &capabilities[start + 4..];
+    let (mut depth, mut token) = (0, 0);
+    for (i, c) in vcp.char_indices() {
+        match c {
+            '(' if depth == 0 && vcp[token..i].trim() == "60" => {
+                let list = vcp[i + 1..].split(')').next().unwrap_or_default();
+                // Some monitors leave out the spaces.
+                let digits: Vec<u8> = list.bytes().filter(u8::is_ascii_hexdigit).collect();
+                return digits
+                    .chunks_exact(2)
+                    .filter_map(|d| u32::from_str_radix(std::str::from_utf8(d).ok()?, 16).ok())
+                    .collect();
+            }
+            '(' => depth += 1,
+            ')' if depth == 0 => break,
+            ')' => {
+                depth -= 1;
+                token = i + 1;
+            }
+            ' ' if depth == 0 => token = i + 1,
+            _ => {}
+        }
+    }
+    Vec::new()
 }
 
 impl Drop for Monitor {
@@ -118,6 +212,8 @@ pub fn enumerate() -> (Vec<Display>, bool, usize) {
                 backend: Box::new(Monitor {
                     handle: monitor.hPhysicalMonitor,
                     max: None,
+                    inputs: None,
+                    control_max: [100; 2],
                 }),
             });
         }
@@ -270,6 +366,18 @@ mod tests {
         let result = f();
         println!("  {label}: {:.1?}", start.elapsed());
         result
+    }
+
+    #[test]
+    fn inputs() {
+        let caps = "(prot(monitor)type(lcd)cmds(01 02 03)vcp(02 04 14(05 08 0B) 60( 0F 11 12) 62 D6(01 04))mccs_ver(2.1))";
+        assert_eq!(super::inputs(caps), [0x0F, 0x11, 0x12]);
+        assert_eq!(
+            super::inputs("vcp(10 12 14(05 06)60(0f1b) 160(01))"),
+            [0x0F, 0x1B]
+        );
+        assert_eq!(super::inputs("vcp(10 12 160(01 02))"), [] as [u32; 0]);
+        assert_eq!(super::inputs("type(lcd)"), [] as [u32; 0]);
     }
 
     #[test]

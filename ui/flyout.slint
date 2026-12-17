@@ -1,11 +1,22 @@
 import { Style } from "style.slint";
-import { Icon, LevelSlider, PushButton, SettingsButton } from "controls.slint";
+import { Icon, LevelSlider, PushButton, Segmented, SettingsButton, ValueSlider } from "controls.slint";
 
 export struct Row {
     name: string,
     value: int,
     ready: bool,
     failed: bool,
+    /// Whether it has contrast, volume and input controls to show.
+    controls: bool,
+}
+
+/// A monitor's other controls; -1 where it has none.
+export struct MonitorControls {
+    loading: bool,
+    contrast: int,
+    volume: int,
+    inputs: [string],
+    input: int,
 }
 
 component Level inherits Text {
@@ -23,7 +34,9 @@ component Level inherits Text {
 component DisplayRow inherits VerticalLayout {
     in property <Row> display;
     in property <int> step;
+    in property <bool> expanded;
     callback set-brightness(int);
+    callback expand();
     height: Style.row-height;
     spacing: Style.row-spacing;
     HorizontalLayout {
@@ -31,10 +44,22 @@ component DisplayRow inherits VerticalLayout {
         Icon { text: "\u{E7F4}"; font-size: 14px; color: Style.secondary; }
         Text {
             text: root.display.name;
-            color: Style.secondary;
+            color: header.has-hover ? Style.text : Style.secondary;
             overflow: elide;
             vertical-alignment: center;
             horizontal-stretch: 1;
+            header := TouchArea {
+                enabled: root.display.controls;
+                clicked => { root.expand(); }
+            }
+        }
+        if root.display.controls: Icon {
+            text: root.expanded ? "\u{E70E}" : "\u{E70D}";
+            font-size: 12px;
+            color: Style.secondary;
+            TouchArea {
+                clicked => { root.expand(); }
+            }
         }
         if Style.value-on-label: Level { display: root.display; level: s.value; }
     }
@@ -69,6 +94,70 @@ component DisplayRow inherits VerticalLayout {
     }
 }
 
+component ControlLine inherits HorizontalLayout {
+    in property <string> label;
+    out property <length> label-width: 64px;
+    in property <bool> loading;
+    in property <bool> supported;
+    height: Style.control-height;
+    spacing: 12px;
+    Text {
+        text: root.label;
+        width: root.label-width;
+        color: Style.secondary;
+        vertical-alignment: center;
+    }
+    if !root.supported: Text {
+        text: root.loading ? "…" : "Not supported";
+        horizontal-stretch: 1;
+        color: Style.secondary;
+        vertical-alignment: center;
+    }
+    @children
+}
+
+/// Contrast, volume and input of one monitor, under its row.
+component MonitorPanel inherits VerticalLayout {
+    in property <MonitorControls> controls;
+    in property <length> line-width;
+    callback changed(int, int);
+    callback input-selected(int);
+    height: Style.panel-height;
+    spacing: 8px;
+    ControlLine {
+        label: "Contrast";
+        loading: root.controls.loading;
+        supported: root.controls.contrast >= 0;
+        if root.controls.contrast >= 0: ValueSlider {
+            value: root.controls.contrast;
+            changed(v) => { root.changed(18, round(v)); }
+        }
+    }
+    ControlLine {
+        label: "Volume";
+        loading: root.controls.loading;
+        supported: root.controls.volume >= 0;
+        if root.controls.volume >= 0: ValueSlider {
+            value: root.controls.volume;
+            changed(v) => { root.changed(98, round(v)); }
+        }
+    }
+    input := ControlLine {
+        label: "Input";
+        loading: root.controls.loading;
+        supported: root.controls.inputs.length > 0;
+        if root.controls.inputs.length > 0: Segmented {
+            horizontal-stretch: 1;
+            model: root.controls.inputs;
+            // Segments share what is left of the line; Windows' have a 1 px frame, Material's 2 px gaps.
+            segment-width: (root.line-width - input.label-width - input.spacing - (Style.material ? (self.model.length - 1) * 2px : 2px))
+                / self.model.length;
+            current-index: root.controls.input;
+            selected(i) => { root.input-selected(i); }
+        }
+    }
+}
+
 component Bar inherits Rectangle {
     callback open-settings();
     height: Style.bar-height;
@@ -100,15 +189,22 @@ export component Flyout inherits Window {
     in property <[Row]> rows;
     in property <int> step: 2;
     in property <[int]> presets;
+    /// The row whose monitor controls are shown, or -1.
+    in property <int> expanded: -1;
+    in property <MonitorControls> panel;
     callback set-brightness(int, int);
     callback preset(int);
+    callback expand(int);
+    callback control-changed(int, int, int);
+    callback input-selected(int, int);
     callback dismiss();
     callback open-settings();
     property <int> row-count: max(rows.length, 1);
     // Fixed so the size is known before the window exists and it can be created in place.
     out property <length> flyout-width: 320px;
     out property <length> flyout-height: 2 * Style.pad + row-count * Style.row-height + (row-count - 1) * Style.row-gap + Style.bar-height
-        + (presets.length > 0 ? Style.row-gap + Style.preset-height : 0);
+        + (presets.length > 0 ? Style.row-gap + Style.preset-height : 0)
+        + (expanded >= 0 ? Style.row-gap + Style.panel-height : 0);
     no-frame: true;
     title: "Dimly";
     width: flyout-width;
@@ -132,10 +228,21 @@ export component Flyout inherits Window {
             VerticalLayout {
                 padding: Style.pad;
                 spacing: Style.row-gap;
-                for row[i] in rows: DisplayRow {
-                    display: row;
-                    step: root.step;
-                    set-brightness(v) => { root.set-brightness(i, v); }
+                for row[i] in rows: VerticalLayout {
+                    spacing: Style.row-gap;
+                    DisplayRow {
+                        display: row;
+                        step: root.step;
+                        expanded: i == root.expanded;
+                        set-brightness(v) => { root.set-brightness(i, v); }
+                        expand => { root.expand(i); }
+                    }
+                    if i == root.expanded: MonitorPanel {
+                        controls: root.panel;
+                        line-width: root.flyout-width - 2 * Style.pad;
+                        changed(code, v) => { root.control-changed(i, code, v); }
+                        input-selected(n) => { root.input-selected(i, n); }
+                    }
                 }
                 if rows.length == 0: Text {
                     height: Style.row-height;

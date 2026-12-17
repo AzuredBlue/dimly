@@ -28,7 +28,7 @@ use std::mem::transmute;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use tray::{Tray, WM_TRAY};
-use ui::{DisplaySettings, Row};
+use ui::{DisplaySettings, MonitorControls, Row};
 use windows::Win32::Foundation::{
     ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM,
 };
@@ -42,7 +42,7 @@ use windows::Win32::UI::HiDpi::{
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{BOOL, PCSTR, w};
-use worker::{WM_BRIGHTNESS, Worker};
+use worker::{WM_BRIGHTNESS, WM_CONTROLS, Worker};
 
 /// A tray click pressed this soon after the flyout closed is the click that closed it.
 const REOPEN_GUARD: Duration = Duration::from_millis(300);
@@ -88,7 +88,18 @@ struct Entry {
     held_at: Option<i64>,
     /// Whether its last call failed, after the worker's own retries.
     failed: bool,
+    /// Whether it may have contrast, volume and input controls.
+    controls: bool,
     worker: Worker,
+}
+
+/// The monitor controls shown under a flyout row.
+struct Panel {
+    row: usize,
+    key: usize,
+    /// The MCCS codes of the inputs shown.
+    inputs: Vec<u32>,
+    shown: MonitorControls,
 }
 
 struct App {
@@ -100,6 +111,7 @@ struct App {
     /// While the flyout is open: its rows, and the entries each row controls.
     rows: Option<Rc<VecModel<Row>>>,
     groups: Vec<Vec<usize>>,
+    panel: Option<Panel>,
     closed_at: Option<Instant>,
     schedule: schedule::Scheduler,
     idle: idle::Idle,
@@ -155,6 +167,7 @@ impl App {
             value: value.unwrap_or(0) as i32,
             ready: value.is_some() && group.iter().any(|&i| !self.hung(i) && !dead(i)),
             failed: group.iter().all(|&i| dead(i)),
+            controls: matches!(group, [i] if self.entries[*i].controls),
         }
     }
 
@@ -297,10 +310,28 @@ fn open_flyout() {
                 })
             }),
             preset: Box::new(|v| set_all(|_| v as i32)),
+            expand: Box::new(toggle_panel),
+            control: Box::new(|row, code, value| {
+                with_app(|a| {
+                    let Some(p) = a.panel.as_mut().filter(|p| p.row == row) else {
+                        return;
+                    };
+                    match code {
+                        display::VCP_CONTRAST => p.shown.contrast = value as i32,
+                        _ => p.shown.volume = value as i32,
+                    }
+                    let key = p.key;
+                    if let Some(e) = a.entries.iter().find(|e| e.key == key) {
+                        e.worker.set_control(code, value);
+                    }
+                })
+            }),
+            input: Box::new(select_input),
             settings: Box::new(open_settings),
             closed: Box::new(|| {
                 with_app(|a| {
                     a.rows = None;
+                    a.panel = None;
                     a.closed_at = Some(Instant::now());
                     a.watch_hung();
                     #[cfg(feature = "trace")]
@@ -319,6 +350,65 @@ fn open_flyout() {
         && let Some(hwnd) = TRAY.with_borrow(|t| t.as_ref().map(Tray::hwnd))
     {
         reenumerate(hwnd);
+    }
+}
+
+/// Shows or hides the monitor controls under a flyout row; they are read each time.
+fn toggle_panel(row: usize) {
+    let loading = with_app(|a| {
+        let open = a.panel.take().is_some_and(|p| p.row == row);
+        let &[i] = a.groups.get(row)?.as_slice() else {
+            return None;
+        };
+        let e = &a.entries[i];
+        if open || !e.controls {
+            return None;
+        }
+        e.worker.read_controls();
+        let shown = flyout::loading();
+        a.panel = Some(Panel {
+            row,
+            key: e.key,
+            inputs: Vec::new(),
+            shown: shown.clone(),
+        });
+        Some(shown)
+    });
+    match loading {
+        Some(shown) => flyout::set_panel(row as i32, shown),
+        None => flyout::set_panel(-1, MonitorControls::default()),
+    }
+}
+
+fn on_controls(key: usize) {
+    let shown = with_app(|a| {
+        let controls = a
+            .entries
+            .iter()
+            .find(|e| e.key == key)?
+            .worker
+            .take_controls()?;
+        let p = a.panel.as_mut().filter(|p| p.key == key)?;
+        p.shown = flyout::panel(&controls);
+        p.inputs = controls.inputs;
+        Some((p.row, p.shown.clone()))
+    });
+    if let Some((row, shown)) = shown {
+        flyout::set_panel(row as i32, shown);
+    }
+}
+
+fn select_input(row: usize, n: usize) {
+    let shown = with_app(|a| {
+        let p = a.panel.as_mut().filter(|p| p.row == row)?;
+        let code = *p.inputs.get(n)?;
+        let e = a.entries.iter().find(|e| e.key == p.key)?;
+        e.worker.set_control(display::VCP_INPUT, code);
+        p.shown.input = n as i32;
+        Some(p.shown.clone())
+    });
+    if let Some(shown) = shown {
+        flyout::set_panel(row as i32, shown);
     }
 }
 
@@ -553,6 +643,7 @@ fn entries(displays: Vec<display::Display>, hwnd: HWND, old: &[Entry]) -> Vec<En
                 value: old.and_then(|e| e.value),
                 held_at: old.and_then(|e| e.held_at),
                 failed: old.is_some_and(|e| e.failed),
+                controls: d.backend.has_controls(),
                 id: d.id,
                 detected: d.name,
                 worker: Worker::spawn(key, d.backend, hwnd),
@@ -787,6 +878,10 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
             return unsafe { DefWindowProcW(hwnd, msg, wp, lp) };
         }
         WM_BRIGHTNESS => on_brightness(hwnd, wp.0, lp.0),
+        WM_CONTROLS => {
+            let key = wp.0;
+            defer(move || on_controls(key));
+        }
         WM_OPEN => defer(open_flyout),
         WM_WHEEL => scroll(wp.0 as u16 as i16 as i32 / WHEEL_DELTA as i32),
         // Both deferred: they can arrive while the app is borrowed.
@@ -927,6 +1022,7 @@ fn main() {
             linked_value: None,
             rows: None,
             groups: Vec::new(),
+            panel: None,
             closed_at: None,
             schedule: Default::default(),
             idle: Default::default(),

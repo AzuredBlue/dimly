@@ -37,6 +37,8 @@ export global Style {
     out property <length> row-height: material ? 72px : 46px;
     out property <length> row-gap: material ? 12px : 10px;
     out property <length> preset-height: material ? 40px : 32px;
+    out property <length> control-height: material ? 40px : 32px;
+    out property <length> panel-height: 3 * control-height + 16px;
     out property <length> row-spacing: material ? 0px : 4px;
     // The level sits after the name on Material, after the slider on Windows.
     out property <bool> value-on-label: material;

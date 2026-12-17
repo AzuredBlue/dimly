@@ -1,6 +1,7 @@
-use crate::ui::{Flyout, Row, Style};
+use crate::display::Controls;
+use crate::ui::{Flyout, MonitorControls, Row, Style};
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
-use slint::{ComponentHandle, ModelRc, PhysicalPosition, VecModel};
+use slint::{ComponentHandle, LogicalSize, ModelRc, PhysicalPosition, VecModel};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -13,6 +14,11 @@ const MARGIN: f32 = 12.0;
 pub struct Callbacks {
     pub set: Box<dyn Fn(usize, u32)>,
     pub preset: Box<dyn Fn(u32)>,
+    pub expand: Box<dyn Fn(usize)>,
+    /// Row, VCP code and value.
+    pub control: Box<dyn Fn(usize, u8, u32)>,
+    /// Row and the index of the chosen input.
+    pub input: Box<dyn Fn(usize, usize)>,
     pub settings: Box<dyn Fn()>,
     pub closed: Box<dyn Fn()>,
 }
@@ -20,6 +26,7 @@ pub struct Callbacks {
 struct OpenFlyout {
     ui: Flyout,
     callbacks: Rc<Callbacks>,
+    anchor: Option<RECT>,
 }
 
 thread_local! {
@@ -61,6 +68,12 @@ pub fn show(
     )));
     let c = callbacks.clone();
     ui.on_preset(move |v| (c.preset)(v as u32));
+    let c = callbacks.clone();
+    ui.on_expand(move |row| (c.expand)(row as usize));
+    let c = callbacks.clone();
+    ui.on_control_changed(move |row, code, v| (c.control)(row as usize, code as u8, v as u32));
+    let c = callbacks.clone();
+    ui.on_input_selected(move |row, n| (c.input)(row as usize, n as usize));
     ui.on_dismiss(close);
     let c = callbacks.clone();
     ui.on_open_settings(move || {
@@ -99,12 +112,17 @@ pub fn show(
         EventResult::Propagate
     });
     ui.show().unwrap();
-    OPEN.set(Some(OpenFlyout { ui, callbacks }));
+    OPEN.set(Some(OpenFlyout {
+        ui,
+        callbacks,
+        anchor,
+    }));
 }
 
 pub fn reposition(anchor: Option<RECT>) {
-    OPEN.with_borrow(|open| {
+    OPEN.with_borrow_mut(|open| {
         if let Some(flyout) = open {
+            flyout.anchor = anchor;
             flyout
                 .ui
                 .window()
@@ -113,8 +131,63 @@ pub fn reposition(anchor: Option<RECT>) {
     });
 }
 
+/// Shows `panel` under row `row`, or none for -1, resizing the flyout upwards.
+pub fn set_panel(row: i32, panel: MonitorControls) {
+    OPEN.with_borrow(|open| {
+        let Some(f) = open else { return };
+        let resize = f.ui.get_expanded() != row;
+        f.ui.set_panel(panel);
+        f.ui.set_expanded(row);
+        if resize {
+            let window = f.ui.window();
+            window.set_size(LogicalSize::new(
+                f.ui.get_flyout_width(),
+                f.ui.get_flyout_height(),
+            ));
+            window.set_position(position(&f.ui, f.anchor));
+        }
+    });
+}
+
+/// The panel while the monitor is read.
+pub fn loading() -> MonitorControls {
+    MonitorControls {
+        loading: true,
+        contrast: -1,
+        volume: -1,
+        input: -1,
+        ..Default::default()
+    }
+}
+
+pub fn panel(c: &Controls) -> MonitorControls {
+    let names = c.inputs.iter().map(|&code| input_name(code).into());
+    MonitorControls {
+        loading: false,
+        contrast: c.contrast.map_or(-1, |v| v as i32),
+        volume: c.volume.map_or(-1, |v| v as i32),
+        inputs: ModelRc::new(VecModel::from_iter(names)),
+        input: c
+            .input
+            .and_then(|v| c.inputs.iter().position(|&i| i == v))
+            .map_or(-1, |i| i as i32),
+    }
+}
+
+/// The name of an MCCS input source code.
+fn input_name(code: u32) -> String {
+    match code {
+        0x01 | 0x02 => format!("VGA {}", code),
+        0x03 | 0x04 => format!("DVI {}", code - 2),
+        0x0F | 0x10 => format!("DP {}", code - 0x0E),
+        0x11 | 0x12 => format!("HDMI {}", code - 0x10),
+        0x1B => "USB-C".into(),
+        _ => format!("Input {code:02X}"),
+    }
+}
+
 pub fn close() {
-    let Some(OpenFlyout { ui, callbacks }) = OPEN.take() else {
+    let Some(OpenFlyout { ui, callbacks, .. }) = OPEN.take() else {
         return;
     };
     let _ = ui.hide();
