@@ -15,6 +15,9 @@ external monitors. Dimly hands its memory back to Windows a few seconds after it
   slider focused, the arrow keys, Page Up/Down, Home and End move it.
 - Click a monitor's name in the flyout for its contrast, volume and input source, where the
   monitor offers them over DDC/CI.
+- Point at the settings button in the flyout for quick settings: link the displays, scan for
+  displays again, and, after you move a display off its schedule, resume the schedule.
+- In Settings, hold − or + on a number to keep stepping it, or scroll over it.
 - Presets: add levels in Settings → General → Presets. They appear as buttons in the flyout that
   set every shown display, and each can have a hotkey.
 - Turn off displays from the tray menu or a hotkey.
