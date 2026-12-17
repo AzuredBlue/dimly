@@ -14,6 +14,8 @@ pub struct Config {
     pub invert_scroll: bool,
     /// 0 bottom center, 1 above the tray icon, 2 screen center.
     pub osd_position: u32,
+    /// Material 3 Expressive instead of the Windows 11 look.
+    pub material: bool,
     pub displays: Vec<DisplayPrefs>,
     pub idle_on: bool,
     pub idle_minutes: u32,
@@ -135,6 +137,7 @@ impl Config {
             match (fields.next(), fields.next(), fields.next()) {
                 (Some("linked"), Some(value), _) => config.linked = value == "1",
                 (Some("invert_scroll"), Some(value), _) => config.invert_scroll = value == "1",
+                (Some("material"), Some(value), _) => config.material = value == "1",
                 (Some("step"), Some(value), _) => {
                     config.step = value.parse().map_or(config.step, |v: u32| v.clamp(1, 25))
                 }
@@ -228,11 +231,12 @@ impl Config {
 
     pub fn save(&self) {
         let mut text = format!(
-            "linked\t{}\nstep\t{}\ninvert_scroll\t{}\nosd_position\t{}\nschedule_on\t{}\ntransition\t{}\n",
+            "linked\t{}\nstep\t{}\ninvert_scroll\t{}\nosd_position\t{}\nmaterial\t{}\nschedule_on\t{}\ntransition\t{}\n",
             self.linked as u8,
             self.step,
             self.invert_scroll as u8,
             self.osd_position,
+            self.material as u8,
             self.schedule_on as u8,
             self.transition
         );

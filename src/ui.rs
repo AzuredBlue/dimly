@@ -24,6 +24,7 @@ slint::include_modules!();
 thread_local! {
     // The attributes hook runs while a component is constructed, before its title is known.
     static CREATING_POPUP: Cell<bool> = const { Cell::new(false) };
+    static MATERIAL: Cell<bool> = const { Cell::new(false) };
 }
 
 pub fn init() {
@@ -58,12 +59,14 @@ pub fn new_popup<T: ComponentHandle>(new: fn() -> Result<T, PlatformError>) -> T
     ui
 }
 
-/// The Material look is on trial: DIMLY_STYLE=material turns it on.
+/// Applies the chosen look to a window's `Style`.
 pub fn style(style: Style) {
-    if std::env::var_os("DIMLY_STYLE").is_some_and(|s| s == "material") {
-        style.set_material(true);
-        style.set_seed(accent());
-    }
+    style.set_material(MATERIAL.get());
+    style.set_seed(accent());
+}
+
+pub fn set_material(on: bool) {
+    MATERIAL.set(on);
 }
 
 fn accent() -> slint::Color {

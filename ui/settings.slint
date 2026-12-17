@@ -484,6 +484,8 @@ export component SettingsWindow inherits Window {
     in-out property <bool> linked;
     in-out property <int> step;
     in-out property <bool> invert-scroll;
+    in-out property <bool> material;
+    callback material-toggled(bool);
     callback invert-scroll-toggled(bool);
     in-out property <int> osd-position;
     in-out property <[DisplaySettings]> displays;
@@ -590,6 +592,17 @@ export component SettingsWindow inherits Window {
 
         if root.page == 0: Page {
             title: "General";
+            Card {
+                Setting {
+                    icon: "\u{E790}";
+                    title: "Material 3 Expressive";
+                    description: "Rounder shapes and colours from your accent colour";
+                    Switch {
+                        checked <=> root.material;
+                        toggled => { root.material-toggled(self.checked); }
+                    }
+                }
+            }
             Card {
                 Setting {
                     icon: "\u{E7E8}";

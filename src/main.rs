@@ -343,6 +343,7 @@ fn open_settings() {
                 step: a.config.step,
                 invert_scroll: a.config.invert_scroll,
                 osd_position: a.config.osd_position,
+                material: a.config.material,
             },
         )
     });
@@ -876,6 +877,7 @@ fn main() {
         COMPLETE.set(Some(complete));
         let entries = entries(displays, hwnd, &[]);
         let config = Config::load();
+        ui::set_material(config.material);
         hotkeys::init(hwnd);
         hotkeys::register(&config.hotkeys);
         TRAY.set(Some(Tray::new(hwnd)));

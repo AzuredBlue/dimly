@@ -1,5 +1,5 @@
 use crate::config;
-use crate::ui::{DisplaySettings, SettingsWindow};
+use crate::ui::{DisplaySettings, SettingsWindow, Style};
 use slint::winit_030::winit::platform::windows::WindowExtWindows;
 use slint::winit_030::winit::window::Icon;
 use slint::winit_030::{EventResult, WinitWindowAccessor};
@@ -18,6 +18,7 @@ pub struct Preferences {
     pub step: u32,
     pub invert_scroll: bool,
     pub osd_position: u32,
+    pub material: bool,
 }
 
 pub fn show(
@@ -50,6 +51,19 @@ pub fn show(
         }
     }
     ui.set_autostart(config::autostart());
+    crate::ui::style(ui.global::<Style>());
+    ui.set_material(prefs.material);
+    let weak = ui.as_weak();
+    ui.on_material_toggled(move |on| {
+        crate::ui::set_material(on);
+        if let Some(ui) = weak.upgrade() {
+            crate::ui::style(ui.global::<Style>());
+        }
+        crate::with_app(|a| {
+            a.config.material = on;
+            a.config.save();
+        });
+    });
     ui.set_invert_scroll(prefs.invert_scroll);
     ui.on_invert_scroll_toggled(|invert| {
         crate::with_app(|a| {
