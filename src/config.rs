@@ -127,6 +127,7 @@ impl Config {
             idle_minutes: 5,
             idle_level: 20,
             transition: 30,
+            material: true,
             ..Self::default()
         };
         let Ok(text) = std::fs::read_to_string(path()) else {
