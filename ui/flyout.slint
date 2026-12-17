@@ -191,6 +191,7 @@ component Bar inherits Rectangle {
 }
 
 export component Flyout inherits Window {
+    default-font-family: Style.material ? "Google Sans Flex" : "";
     in property <[Row]> rows;
     in property <int> step: 2;
     in property <[int]> presets;

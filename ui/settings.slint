@@ -290,6 +290,7 @@ component Page inherits ScrollView {
 }
 
 export component SettingsWindow inherits Window {
+    default-font-family: Style.material ? "Google Sans Flex" : "";
     in property <image> logo;
     in property <string> version;
     in-out property <int> page;

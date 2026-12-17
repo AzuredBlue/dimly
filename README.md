@@ -18,7 +18,8 @@ external monitors. Dimly hands its memory back to Windows a few seconds after it
 - Presets: add levels in Settings → General → Presets. They appear as buttons in the flyout that
   set every shown display, and each can have a hotkey.
 - Turn off displays from the tray menu or a hotkey.
-- Two looks: Material 3 Expressive, coloured from your Windows accent colour, or Windows 11.
+- Two looks: Material 3 Expressive, coloured from your Windows accent colour and set in Google Sans
+  Flex, or Windows 11.
   Switch in Settings → General → Style.
 - Scroll over the tray icon to adjust all shown displays. In Settings → General, you can invert
   scrolling and move the brightness overlay from the bottom center to just above the tray icon.
@@ -109,5 +110,7 @@ The executable is `target\release\dimly.exe`. Settings are stored in `%APPDATA%\
 MIT, see [LICENSE](LICENSE).
 
 The user interface is built with [Slint](https://slint.dev), used under the Slint Royalty-free License.
+The Material look uses [Google Sans Flex](https://github.com/googlefonts/googlesans-flex), a subset of
+which is embedded under the [SIL Open Font License 1.1](ui/fonts/OFL.txt).
 
 [![Made with Slint](https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png)](https://slint.dev)
