@@ -740,10 +740,27 @@ export component NavItem inherits Rectangle {
 }
 
 /// A small round tonal button that squares off while pressed, for the stepper.
+/// Steps once when pressed, then repeats while held, faster after a second.
 component StepButton inherits TouchArea {
     in property <string> icon;
+    callback step(int);
+    property <int> repeats;
     width: 32px;
     height: 32px;
+    pointer-event(event) => {
+        if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+            root.repeats = 0;
+            root.step(1);
+        }
+    }
+    Timer {
+        interval: root.repeats == 0 ? 400ms : 50ms;
+        running: root.pressed && root.enabled;
+        triggered => {
+            root.repeats += 1;
+            root.step(root.repeats > 20 ? 5 : 1);
+        }
+    }
     Rectangle {
         border-radius: root.pressed ? 8px : self.height / 2;
         animate border-radius { duration: 300ms; easing: ease-out-back; }
@@ -797,7 +814,7 @@ component M3Stepper {
             StepButton {
                 icon: "\u{E738}";
                 enabled: root.value > root.minimum;
-                clicked => { root.set(root.value - 1); }
+                step(n) => { root.set(root.value - n); }
             }
         }
         FocusScope {
@@ -848,7 +865,7 @@ component M3Stepper {
             StepButton {
                 icon: "\u{E710}";
                 enabled: root.value < root.maximum;
-                clicked => { root.set(root.value + 1); }
+                step(n) => { root.set(root.value + n); }
             }
         }
     }
@@ -863,21 +880,34 @@ export component NumberBox {
     min-height: Style.material ? 40px : 30px;
     horizontal-stretch: 1;
     vertical-stretch: 0;
-    if Style.material: M3Stepper {
+    // Behind both, so the wheel reaches it wherever the box does not use it itself.
+    TouchArea {
         width: 100%;
         height: 100%;
-        minimum: root.minimum;
-        maximum: root.maximum;
-        value <=> root.value;
-        edited(v) => { root.edited(v); }
-    }
-    if !Style.material: SpinBox {
-        width: 100%;
-        height: 100%;
-        minimum: root.minimum;
-        maximum: root.maximum;
-        value <=> root.value;
-        edited(v) => { root.edited(v); }
+        scroll-event(event) => {
+            let n = clamp(root.value + (event.delta-y > 0 ? 1 : event.delta-y < 0 ? -1 : 0), root.minimum, root.maximum);
+            if n != root.value {
+                root.value = n;
+                root.edited(n);
+            }
+            accept
+        }
+        if Style.material: M3Stepper {
+            width: 100%;
+            height: 100%;
+            minimum: root.minimum;
+            maximum: root.maximum;
+            value <=> root.value;
+            edited(v) => { root.edited(v); }
+        }
+        if !Style.material: SpinBox {
+            width: 100%;
+            height: 100%;
+            minimum: root.minimum;
+            maximum: root.maximum;
+            value <=> root.value;
+            edited(v) => { root.edited(v); }
+        }
     }
 }
 
