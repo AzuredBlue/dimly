@@ -1,4 +1,4 @@
-//! The D-Bus session.
+//! D-Bus: the session's, except where noted.
 use futures_util::StreamExt;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -68,10 +68,18 @@ pub fn signal<'a>(from: Object<'a>, member: &'a str) -> MatchRule<'a> {
 
 /// Runs `f` on the event loop for each message that matches.
 pub fn listen(rule: MatchRule<'static>, f: impl Fn(Message) + 'static) {
-    let Ok(session) = session() else { return };
+    listen_on(session(), rule, f);
+}
+
+/// The same for the services that all users share.
+pub fn listen_system(rule: MatchRule<'static>, f: impl Fn(Message) + 'static) {
+    listen_on(Connection::system(), rule, f);
+}
+
+fn listen_on(bus: Result<Connection>, rule: MatchRule<'static>, f: impl Fn(Message) + 'static) {
+    let Ok(bus) = bus else { return };
     let _ = slint::spawn_local(async move {
-        let Ok(mut messages) = MessageStream::for_match_rule(rule, session.inner(), None).await
-        else {
+        let Ok(mut messages) = MessageStream::for_match_rule(rule, bus.inner(), None).await else {
             return;
         };
         while let Some(message) = messages.next().await {

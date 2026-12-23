@@ -36,6 +36,16 @@ const PORTAL: bus::Object = (
     "/org/freedesktop/portal/desktop",
     "org.freedesktop.portal.Settings",
 );
+const LOGIN: bus::Object = (
+    "org.freedesktop.login1",
+    "/org/freedesktop/login1",
+    "org.freedesktop.login1.Manager",
+);
+const TIME_ZONE: bus::Object = (
+    "org.freedesktop.timedate1",
+    "/org/freedesktop/timedate1",
+    "org.freedesktop.DBus.Properties",
+);
 /// The namespace and key of the accent colour.
 const ACCENT_COLOR: (&str, &str) = ("org.freedesktop.appearance", "accent-color");
 
@@ -100,6 +110,17 @@ pub fn listen() {
     watch_accent();
     hotkeys::watch();
     time::watch(|| with_app(App::reschedule));
+    bus::listen_system(bus::signal(TIME_ZONE, "PropertiesChanged"), |_| {
+        with_app(App::reschedule)
+    });
+    bus::listen_system(bus::signal(LOGIN, "PrepareForSleep"), |message| {
+        // False after waking.
+        if let Ok(false) = bus::read(&message) {
+            #[cfg(feature = "trace")]
+            crate::trace::event("wake");
+            crate::display_changed();
+        }
+    });
 }
 
 /// Reads the accent colour, now and when it changes.

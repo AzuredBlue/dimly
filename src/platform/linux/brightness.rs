@@ -40,8 +40,16 @@ impl Brightness for Screen {
     }
 }
 
-/// Follows changes made elsewhere, as with the keyboard's brightness keys.
+/// Follows displays that come and go, and changes made elsewhere, as with the keyboard's brightness
+/// keys.
 pub fn watch() {
+    for member in ["DisplayAdded", "DisplayRemoved"] {
+        bus::listen(bus::signal((SERVICE, PATH, SERVICE), member), |_| {
+            #[cfg(feature = "trace")]
+            crate::trace::event("display change");
+            crate::display_changed();
+        });
+    }
     let Ok(session) = bus::session() else { return };
     let own = session.unique_name().map(|name| name.to_string());
     let rule = bus::signal((SERVICE, PATH, SERVICE), "BrightnessChanged");
