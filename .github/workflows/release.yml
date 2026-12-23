@@ -27,3 +27,25 @@ jobs:
           tag="$GITHUB_REF_NAME"
           gh release view "$tag" > /dev/null 2>&1 || gh release create "$tag" --title "Dimly ${tag#v}" --generate-notes
           gh release upload "$tag" target/release/dimly.exe --clobber
+
+  linux:
+    # The Windows job creates the release.
+    needs: build
+    # Not the latest: the binary needs the glibc of the system it is built on, or a newer one.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev libfreetype-dev
+      - run: cargo build --release --locked
+      - run: |
+          packaging/linux/install.sh root
+          tar -C root --owner=0 --group=0 -czf dimly-linux-x86_64.tar.gz usr
+      - uses: actions/upload-artifact@v5
+        with:
+          name: dimly-linux
+          path: dimly-linux-x86_64.tar.gz
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" dimly-linux-x86_64.tar.gz --clobber
