@@ -773,7 +773,10 @@ export component SettingsWindow inherits Window {
                         IconButton {
                             icon: "\u{E711}";
                             accessible-label: "Remove app";
-                            clicked => { root.app-removed(i); }
+                            clicked => {
+                                root.app-removed(i);
+                                root.apps-requested();
+                            }
                         }
                     }
                 }
