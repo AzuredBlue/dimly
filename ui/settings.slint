@@ -139,7 +139,7 @@ component ControlSetting inherits VerticalLayout {
         }
         Text {
             text: "\{round(slider.value)}%";
-            width: 56px;
+            width: 64px;
             color: Style.text;
             horizontal-alignment: right;
             vertical-alignment: center;
@@ -196,7 +196,7 @@ component DisplayCard inherits Card {
         }
         Text {
             text: "\{range.min}–\{range.max}%";
-            width: 56px;
+            width: 64px;
             color: Style.text;
             horizontal-alignment: right;
             vertical-alignment: center;
@@ -333,6 +333,7 @@ component Page inherits ScrollView {
 
 export component SettingsWindow inherits Window {
     default-font-family: "Google Sans Flex";
+    default-font-size: 14px;
     in property <image> logo;
     in property <string> version;
     in-out property <int> page;
@@ -525,7 +526,7 @@ export component SettingsWindow inherits Window {
                 if root.idle-on: SubSetting {
                     title: "Dim after";
                     NumberBox {
-                        width: 90px;
+                        width: 96px;
                         minimum: 1;
                         maximum: 120;
                         value <=> root.idle-minutes;
@@ -534,7 +535,7 @@ export component SettingsWindow inherits Window {
                     Text { text: "min"; color: Style.text; vertical-alignment: center; }
                     Text { text: "Limit to"; color: Style.text; vertical-alignment: center; }
                     NumberBox {
-                        width: 90px;
+                        width: 96px;
                         minimum: 0;
                         maximum: 100;
                         value <=> root.idle-level;
@@ -583,7 +584,7 @@ export component SettingsWindow inherits Window {
                     title: "Presets";
                     description: "Buttons in the flyout that set every display";
                     if root.presets.length < 5: NumberBox {
-                        width: 90px;
+                        width: 96px;
                         minimum: 0;
                         maximum: 100;
                         value <=> root.new-preset;
@@ -746,7 +747,7 @@ export component SettingsWindow inherits Window {
                     SubSetting {
                         title: rule.exe;
                         NumberBox {
-                            width: 90px;
+                            width: 96px;
                             minimum: 0;
                             maximum: 100;
                             value: rule.level;
