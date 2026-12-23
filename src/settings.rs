@@ -71,6 +71,7 @@ pub fn show(
         return;
     }
     let ui = SettingsWindow::new().unwrap();
+    window::prepare(ui.window());
     let logo = logo();
     ui.set_logo(Image::from_rgba8(
         SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&logo, LOGO_SIZE, LOGO_SIZE),

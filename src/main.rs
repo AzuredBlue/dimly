@@ -858,7 +858,8 @@ fn main() {
         defer(open_settings);
     }
     ui::trim_soon();
-    slint::run_event_loop_until_quit().unwrap();
+    // Fails on Linux when the compositor goes away, as at logout.
+    let _ = slint::run_event_loop_until_quit();
     with_app(|a| {
         if a.idle.dimmed {
             a.reset_idle();

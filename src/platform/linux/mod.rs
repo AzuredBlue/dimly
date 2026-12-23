@@ -1,38 +1,150 @@
-//! KDE Plasma on Wayland. TODO(linux) marks what is not there yet.
+//! KDE Plasma on Wayland, mostly through D-Bus. TODO(linux) marks what is not there yet.
 pub mod apps;
+mod brightness;
+mod bus;
 pub mod config;
 pub mod hotkeys;
 pub mod idle;
+mod outputs;
 pub mod time;
 pub mod tray;
 pub mod window;
 
-use crate::cli::Launch;
-use crate::display::Display;
+use crate::cli::{self, Launch};
+use crate::{App, defer, open_flyout, restyle, with_app};
+use std::cell::Cell;
+use std::time::Duration;
+use zbus::fdo::{RequestNameFlags, RequestNameReply};
+use zbus::zvariant::OwnedValue;
+
+pub use brightness::enumerate;
+
+/// The running instance's object. Trace builds use their own name so tests can run next to the
+/// user's copy.
+const INSTANCE: bus::Object = (
+    if cfg!(feature = "trace") {
+        "io.github.AzuredBlue.Dimly.Trace"
+    } else {
+        "io.github.AzuredBlue.Dimly"
+    },
+    "/io/github/AzuredBlue/Dimly",
+    "io.github.AzuredBlue.Dimly",
+);
+
+const PORTAL: bus::Object = (
+    "org.freedesktop.portal.Desktop",
+    "/org/freedesktop/portal/desktop",
+    "org.freedesktop.portal.Settings",
+);
+/// The namespace and key of the accent colour.
+const ACCENT_COLOR: (&str, &str) = ("org.freedesktop.appearance", "accent-color");
+
+thread_local! {
+    /// Breeze's blue until the portal has been read.
+    static ACCENT: Cell<slint::Color> =
+        const { Cell::new(slint::Color::from_rgb_u8(0x3d, 0xae, 0xe9)) };
+}
 
 /// Prepares the process. Returns false if Dimly is already running, after passing the launch on
 /// to it.
-pub fn start(_: &Launch, _: &[String]) -> bool {
-    // TODO(linux): single instance.
-    true
+pub fn start(launch: &Launch, args: &[String]) -> bool {
+    let Ok(session) = bus::session() else {
+        return true;
+    };
+    let owner = session.request_name_with_flags(INSTANCE.0, RequestNameFlags::DoNotQueue.into());
+    if !matches!(
+        owner,
+        Err(zbus::Error::NameTaken) | Ok(RequestNameReply::Exists)
+    ) {
+        return true;
+    }
+    // An instance that is still starting does not answer yet.
+    for _ in 0..50 {
+        let sent = if let Launch::Command(_) = launch {
+            // The running instance makes the change and does not open the flyout.
+            bus::call(INSTANCE, "Command", &(args.join(" ")))
+        } else {
+            bus::call(INSTANCE, "Open", &())
+        };
+        if sent.is_ok() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    false
+}
+
+/// What later launches call. It runs on another thread.
+struct Instance;
+
+#[zbus::interface(name = "io.github.AzuredBlue.Dimly")]
+impl Instance {
+    fn open(&self) {
+        defer(open_flyout);
+    }
+
+    fn command(&self, args: &str) {
+        if let Some(command) = cli::receive(args) {
+            defer(move || with_app(|a| a.command(command)));
+        }
+    }
 }
 
 /// Starts receiving what needs the event loop.
-pub fn listen() {}
-
-/// The displays, and whether they are all there.
-pub fn enumerate() -> (Vec<Display>, bool) {
-    // TODO(linux): org.kde.ScreenBrightness.
-    (Vec::new(), true)
+pub fn listen() {
+    let _ = slint::set_xdg_app_id("dimly");
+    if let Ok(session) = bus::session() {
+        let _ = session.object_server().at(INSTANCE.1, Instance);
+    }
+    brightness::watch();
+    watch_accent();
+    time::watch(|| with_app(App::reschedule));
 }
 
-pub fn turn_off_displays() {
-    // TODO(linux): PowerDevil's Turn Off Screen.
+/// Reads the accent colour, now and when it changes.
+fn watch_accent() {
+    let rule = bus::signal(PORTAL, "SettingChanged");
+    bus::listen(rule, |message| {
+        if let Ok((space, key, value)) = bus::read::<(String, String, OwnedValue)>(&message)
+            && (&*space, &*key) == ACCENT_COLOR
+        {
+            set_accent(value);
+        }
+    });
+    // On another thread, as the portal may have to start first.
+    std::thread::spawn(|| {
+        let read = bus::call(PORTAL, "ReadOne", &ACCENT_COLOR);
+        if let Ok(value) = read.and_then(|reply| bus::read(&reply)) {
+            defer(move || set_accent(value));
+        }
+    });
+}
+
+fn set_accent(value: OwnedValue) {
+    // Outside 0-1 when the user has not chosen one.
+    if let Ok((r, g, b)) = <(f64, f64, f64)>::try_from(value)
+        && [r, g, b].iter().all(|c| (0. ..=1.).contains(c))
+    {
+        let [r, g, b] = [r, g, b].map(|c| (c * 255.).round() as u8);
+        ACCENT.set(slint::Color::from_rgb_u8(r, g, b));
+        restyle();
+    }
 }
 
 pub fn accent() -> slint::Color {
-    // TODO(linux): the portal's accent colour.
-    slint::Color::from_rgb_u8(0x3d, 0xae, 0xe9)
+    ACCENT.get()
+}
+
+/// As Plasma's own shortcut does; any input turns them on again.
+pub fn turn_off_displays() {
+    std::thread::spawn(|| {
+        let power = (
+            "org.kde.kglobalaccel",
+            "/component/org_kde_powerdevil",
+            "org.kde.kglobalaccel.Component",
+        );
+        let _ = bus::call(power, "invokeShortcut", &("Turn Off Screen"));
+    });
 }
 
 /// Gives the heap's free pages back.
@@ -41,7 +153,9 @@ pub fn trim_memory() {
 }
 
 pub fn open_url(url: &str) {
-    let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+    let mut open = std::process::Command::new("xdg-open");
+    open.arg(url);
+    std::thread::spawn(move || open.status());
 }
 
 /// Only Windows needs this.

@@ -47,6 +47,9 @@ pub fn popup_attributes(a: WindowAttributes) -> WindowAttributes {
         .with_active(false)
 }
 
+/// For each window, before it is shown. Nothing to do.
+pub fn prepare(_: &slint::Window) {}
+
 fn hwnd(window: &slint::Window) -> Option<HWND> {
     use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
     window
@@ -208,6 +211,11 @@ pub fn work_area(anchor: Option<Rect>) -> (Rect, f32) {
         let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut unused);
     }
     (rect(mi.rcWork), dpi as f32 / 96.0)
+}
+
+/// Whether the flyout goes to the left and to the top of the work area.
+pub fn corner(_: Option<Rect>, _: &Rect) -> (bool, bool) {
+    (false, false)
 }
 
 pub fn activate(window: &slint::Window) {

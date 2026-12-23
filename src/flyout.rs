@@ -222,15 +222,25 @@ fn keep_open() -> bool {
     false
 }
 
-/// Bottom-right corner of the work area of the monitor holding the tray icon. Computed before
+/// Bottom-right corner of the work area of the monitor holding the tray icon, or on Linux the one
+/// next to the panel. Computed before
 /// the window exists so it is created in place instead of moving after it becomes visible.
 fn position(ui: &Flyout, anchor: Option<Rect>) -> PhysicalPosition {
     let (work, scale) = window::work_area(anchor);
     let width = ui.get_flyout_width() * scale;
     let height = ui.get_flyout_height() * scale;
     let margin = MARGIN * scale;
+    let (left, top) = window::corner(anchor, &work);
     PhysicalPosition::new(
-        work.right - (width + margin).ceil() as i32,
-        work.bottom - (height + margin).ceil() as i32,
+        if left {
+            work.left + margin.ceil() as i32
+        } else {
+            work.right - (width + margin).ceil() as i32
+        },
+        if top {
+            work.top + margin.ceil() as i32
+        } else {
+            work.bottom - (height + margin).ceil() as i32
+        },
     )
 }

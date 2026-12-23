@@ -2,7 +2,7 @@
 use std::path::PathBuf;
 
 /// `$name`, or `fallback` in the home folder.
-fn base(name: &str, fallback: &str) -> PathBuf {
+pub fn base(name: &str, fallback: &str) -> PathBuf {
     std::env::var_os(name)
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())

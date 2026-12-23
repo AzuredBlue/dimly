@@ -5,9 +5,10 @@ edition = "2024"
 license = "MIT"
 
 [dependencies]
-slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-skia-software", "unstable-winit-030"] }
+slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "renderer-skia-software", "unstable-winit-030"] }
 
 [target.'cfg(windows)'.dependencies]
+slint = { version = "=1.19.1", default-features = false, features = ["backend-winit"] }
 windows = { version = "0.101", features = [
     "Media_Control",
     "Win32_Media_Audio",
@@ -40,7 +41,15 @@ windows = { version = "0.101", features = [
 ] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+futures-util = { version = "0.3", default-features = false }
+ksni = { version = "0.3", default-features = false, features = ["async-io", "blocking"] }
 libc = "0.2"
+slint = { version = "=1.19.1", default-features = false, features = ["backend-winit-wayland"] }
+wayland-backend = { version = "0.3", features = ["client_system"] }
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
+wayland-protocols-plasma = { version = "0.3", features = ["client"] }
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
 
 [features]
 trace = []
