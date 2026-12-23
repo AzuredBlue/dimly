@@ -4,6 +4,7 @@ mod brightness;
 mod bus;
 pub mod config;
 mod ddc;
+pub mod fonts;
 pub mod hotkeys;
 pub mod idle;
 mod outputs;
@@ -14,6 +15,8 @@ pub mod window;
 use crate::cli::{self, Launch};
 use crate::{App, defer, open_flyout, restyle, with_app};
 use std::cell::Cell;
+use std::ffi::{c_int, c_void};
+use std::ptr::null_mut;
 use std::time::Duration;
 use zbus::fdo::{RequestNameFlags, RequestNameReply};
 use zbus::zvariant::OwnedValue;
@@ -59,6 +62,9 @@ thread_local! {
 /// Prepares the process. Returns false if Dimly is already running, after passing the launch on
 /// to it.
 pub fn start(launch: &Launch, args: &[String]) -> bool {
+    // Otherwise each of Dimly's few, mostly waiting threads gets a heap of its own.
+    // SAFETY: there are no other threads yet.
+    unsafe { libc::mallopt(libc::M_ARENA_MAX, 1) };
     let Ok(session) = bus::session() else {
         return true;
     };
@@ -170,9 +176,34 @@ pub fn turn_off_displays() {
     });
 }
 
-/// Gives the heap's free pages back.
+/// Gives memory back while there are no windows: the heap's free pages, and the pages of the program
+/// and its libraries that never change, which return from the files when used.
 pub fn trim_memory() {
-    unsafe { libc::malloc_trim(0) };
+    fonts::unload();
+    // SAFETY: `drop_pages` is right for each file, and keeps nothing.
+    unsafe {
+        libc::malloc_trim(0);
+        libc::dl_iterate_phdr(Some(drop_pages), null_mut());
+    }
+}
+
+unsafe extern "C" fn drop_pages(file: *mut libc::dl_phdr_info, _: usize, _: *mut c_void) -> c_int {
+    // SAFETY: the loader describes a file that stays loaded meanwhile. A part that cannot be written
+    // to was not relocated either, so the file has the same content.
+    unsafe {
+        let file = &*file;
+        let page = libc::sysconf(libc::_SC_PAGESIZE) as u64;
+        let parts = std::slice::from_raw_parts(file.dlpi_phdr, file.dlpi_phnum.into());
+        for p in parts {
+            if p.p_type == libc::PT_LOAD && p.p_flags & libc::PF_W == 0 {
+                let from = file.dlpi_addr + p.p_vaddr;
+                let start = from - from % page;
+                let length = (from - start + p.p_memsz) as usize;
+                libc::madvise(start as *mut c_void, length, libc::MADV_DONTNEED);
+            }
+        }
+    }
+    0
 }
 
 pub fn open_url(url: &str) {

@@ -135,12 +135,13 @@ impl App {
                 })
             }),
         };
+        let name = match group {
+            [i] => self.name(*i),
+            _ => "All displays",
+        };
+        platform::fonts::load_for(name);
         Row {
-            name: match group {
-                [i] => self.name(*i),
-                _ => "All displays",
-            }
-            .into(),
+            name: name.into(),
             value: value.unwrap_or(0) as i32,
             ready: value.is_some() && group.iter().any(|&i| !self.hung(i) && !dead(i)),
             failed: group.iter().all(|&i| dead(i)),

@@ -13,6 +13,7 @@ thread_local! {
 
 /// Before the first `defer`, which needs the event loop to exist.
 pub fn init() {
+    crate::platform::fonts::init();
     slint::BackendSelector::new()
         .backend_name("winit".into())
         .renderer_name("skia-software".into())
@@ -27,6 +28,9 @@ pub fn init() {
 }
 
 pub fn new_popup<T: ComponentHandle>(new: fn() -> Result<T, PlatformError>) -> T {
+    if !MATERIAL.get() {
+        crate::platform::fonts::load();
+    }
     CREATING_POPUP.set(true);
     let ui = new().unwrap();
     CREATING_POPUP.set(false);

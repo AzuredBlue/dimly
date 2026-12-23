@@ -41,11 +41,13 @@ windows = { version = "0.101", features = [
 ] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# Not used here: zbus's thread pool. Version 1.7.0 wakes twice a second for as long as Dimly runs.
+blocking = ">=1.6.2, <1.7.0"
 futures-util = { version = "0.3", default-features = false }
 ksni = { version = "0.3", default-features = false, features = ["async-io", "blocking"] }
 libc = "0.2"
 libloading = "0.8"
-slint = { version = "=1.19.1", default-features = false, features = ["backend-winit-wayland"] }
+slint = { version = "=1.19.1", default-features = false, features = ["backend-winit-wayland", "unstable-fontique-012"] }
 wayland-backend = { version = "0.3", features = ["client_system"] }
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }

@@ -70,6 +70,8 @@ pub fn show(
         window::focus(open.window());
         return;
     }
+    // For what can be typed, and the names of cities and apps.
+    platform::fonts::load();
     let ui = SettingsWindow::new().unwrap();
     window::prepare(ui.window());
     let logo = logo();

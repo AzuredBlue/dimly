@@ -3,6 +3,7 @@
 pub mod apps;
 pub mod config;
 mod ddc;
+pub mod fonts;
 pub mod hotkeys;
 mod hotplug;
 pub mod idle;
