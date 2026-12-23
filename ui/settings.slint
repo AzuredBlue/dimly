@@ -103,6 +103,7 @@ component ShortcutSetting inherits Setting {
     description: root.shortcut.error;
     description-color: Style.error;
     HorizontalLayout {
+        horizontal-stretch: 0;
         spacing: 4px;
         VerticalLayout {
             alignment: center;
@@ -189,7 +190,6 @@ component DisplayCard inherits Card {
         title: "Brightness range";
         range := RangeSlider {
             width: 180px;
-            height: 28px;
             min: display.min;
             max: display.max;
             changed => { update(); }
@@ -664,10 +664,13 @@ export component SettingsWindow inherits Window {
                         placeholder-text: "Search cities";
                         edited => { root.search-city(self.text); }
                     }
-                    if root.city != "": IconButton {
-                        icon: "\u{E711}";
-                        accessible-label: "Clear city";
-                        clicked => { root.choose-city(""); city-search.text = ""; }
+                    if root.city != "": VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            icon: "\u{E711}";
+                            accessible-label: "Clear city";
+                            clicked => { root.choose-city(""); city-search.text = ""; }
+                        }
                     }
                 }
                 for city-name in root.matches: ListButton {
