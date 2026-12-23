@@ -7,7 +7,6 @@ slint::include_modules!();
 thread_local! {
     // The attributes hook runs while a component is constructed, before its title is known.
     static CREATING_POPUP: Cell<bool> = const { Cell::new(false) };
-    static MATERIAL: Cell<bool> = const { Cell::new(false) };
     static TRIM: slint::Timer = slint::Timer::default();
 }
 
@@ -28,23 +27,15 @@ pub fn init() {
 }
 
 pub fn new_popup<T: ComponentHandle>(new: fn() -> Result<T, PlatformError>) -> T {
-    if !MATERIAL.get() {
-        crate::platform::fonts::load();
-    }
     CREATING_POPUP.set(true);
     let ui = new().unwrap();
     CREATING_POPUP.set(false);
     ui
 }
 
-/// Applies the chosen look to a window's `Style`.
+/// Applies the accent colour to a window's `Style`.
 pub fn style(style: Style) {
-    style.set_material(MATERIAL.get());
     style.set_seed(crate::platform::accent());
-}
-
-pub fn set_material(on: bool) {
-    MATERIAL.set(on);
 }
 
 /// Gives Dimly's memory pages back to the system once nothing is shown.

@@ -1,5 +1,5 @@
-//! Material text uses the font Dimly comes with. The list of the system's fonts takes some 2 MB, so it
-//! is only there while a window needs it: Settings, the Windows style, and names in other scripts.
+//! Text uses the font Dimly comes with. The list of the system's fonts takes some 2 MB, so it is only
+//! there while a window needs it: Settings, and names in other scripts.
 use slint::fontique_012::fontique::{Collection, CollectionOptions, SourceCache};
 use slint::private_unstable_api::re_exports::SlintContext;
 use std::cell::Cell;

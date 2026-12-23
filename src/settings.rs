@@ -54,7 +54,6 @@ pub struct Preferences {
     pub step: u32,
     pub invert_scroll: bool,
     pub osd_position: u32,
-    pub material: bool,
 }
 
 pub fn show(
@@ -90,18 +89,6 @@ pub fn show(
     }
     ui.set_autostart(platform::config::autostart());
     crate::ui::style(ui.global::<Style>());
-    ui.set_material(prefs.material);
-    let weak = ui.as_weak();
-    ui.on_material_toggled(move |on| {
-        crate::ui::set_material(on);
-        if let Some(ui) = weak.upgrade() {
-            crate::ui::style(ui.global::<Style>());
-        }
-        crate::with_app(|a| {
-            a.config.material = on;
-            a.config.save();
-        });
-    });
     ui.on_check_updates(|| platform::open_url("https://github.com/AzuredBlue/dimly/releases"));
     let weak = ui.as_weak();
     ui.on_preset_added(move |v| edit_presets(&weak, |p| p.push(v as u32)));

@@ -3,7 +3,7 @@ import { Style } from "style.slint";
 import { LevelBar } from "controls.slint";
 
 export component Osd inherits Window {
-    default-font-family: Style.material ? "Google Sans Flex" : "";
+    default-font-family: "Google Sans Flex";
     in property <[Row]> rows;
     // Fixed so the size is known before the window exists and it can be created in place.
     // Names line up in a column when there are several; a single "All" or name takes its own width.
@@ -36,8 +36,8 @@ export component Osd inherits Window {
             Text {
                 text: row.value;
                 width: 28px;
-                color: Style.value;
-                font-weight: Style.value-weight;
+                color: Style.primary;
+                font-weight: 700;
                 horizontal-alignment: right;
                 vertical-alignment: center;
             }

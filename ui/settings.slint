@@ -2,7 +2,7 @@ import { ScrollView, Palette } from "std-widgets.slint";
 import { Style } from "style.slint";
 import {
     Card, Divider, Dropdown, IconButton, ListButton, NavItem, NumberBox, PushButton, RangeSlider, RowIcon,
-    Segmented, TextField, TileBreak, Toggle, ValueSlider,
+    TextField, Toggle, ValueSlider,
 } from "controls.slint";
 
 export struct DisplaySettings {
@@ -55,7 +55,7 @@ component Setting inherits HorizontalLayout {
     padding-top: 12px;
     padding-bottom: 12px;
     spacing: 16px;
-    min-height: Style.setting-height;
+    min-height: 72px;
     RowIcon { icon: root.icon; }
     VerticalLayout {
         alignment: center;
@@ -80,7 +80,7 @@ component SubSetting inherits HorizontalLayout {
     padding-top: 8px;
     padding-bottom: 8px;
     spacing: 12px;
-    min-height: Style.sub-height;
+    min-height: 56px;
     VerticalLayout {
         alignment: center;
         horizontal-stretch: 1;
@@ -248,9 +248,9 @@ component LinkedOffsetRow inherits VerticalLayout {
 }
 
 component Heading inherits Text {
-    font-size: Style.heading-size;
+    font-size: 16px;
     font-weight: 600;
-    color: Style.heading-color;
+    color: Style.primary;
 }
 
 component ScheduleCard inherits Card {
@@ -261,7 +261,7 @@ component ScheduleCard inherits Card {
     callback removed();
 
     HorizontalLayout {
-        padding: Style.schedule-pad;
+        padding: 12px;
         padding-left: 16px;
         spacing: 16px;
         VerticalLayout {
@@ -278,7 +278,7 @@ component ScheduleCard inherits Card {
             horizontal-stretch: 1;
             spacing: 2px;
             for s[i] in root.point.sliders: HorizontalLayout {
-                height: Style.schedule-row;
+                height: 32px;
                 spacing: 12px;
                 if s.name != "": Text {
                     text: s.name;
@@ -318,21 +318,21 @@ component Page inherits ScrollView {
         padding-right: 28px;
         padding-top: 20px;
         padding-bottom: 16px;
-        spacing: Style.group-gap;
+        spacing: 16px;
         alignment: start;
         Text {
             text: root.title;
-            font-size: Style.page-title-size;
-            font-weight: Style.page-title-weight;
+            font-size: 36px;
             color: Style.text;
         }
-        Rectangle { height: Style.page-title-gap; }
+        // Doubles the gap below the title.
+        Rectangle { height: 0; }
         @children
     }
 }
 
 export component SettingsWindow inherits Window {
-    default-font-family: Style.material ? "Google Sans Flex" : "";
+    default-font-family: "Google Sans Flex";
     in property <image> logo;
     in property <string> version;
     in-out property <int> page;
@@ -340,8 +340,6 @@ export component SettingsWindow inherits Window {
     in-out property <bool> linked;
     in-out property <int> step;
     in-out property <bool> invert-scroll;
-    in-out property <bool> material;
-    callback material-toggled(bool);
     callback check-updates();
     in property <[int]> presets;
     in-out property <int> new-preset: 50;
@@ -476,21 +474,6 @@ export component SettingsWindow inherits Window {
             title: "General";
             Card {
                 Setting {
-                    icon: "\u{E790}";
-                    title: "Style";
-                    description: "Look of the flyout, overlay and settings";
-                    Segmented {
-                        model: ["Material", "Windows"];
-                        current-index: root.material ? 0 : 1;
-                        selected(i) => {
-                            root.material = i == 0;
-                            root.material-toggled(root.material);
-                        }
-                    }
-                }
-            }
-            Card {
-                Setting {
                     icon: "\u{E7E8}";
                     title: Style.linux ? "Start at login" : "Start with Windows";
                     Toggle {
@@ -538,7 +521,7 @@ export component SettingsWindow inherits Window {
                         toggled => { root.idle-changed(self.checked, root.idle-minutes, root.idle-level); }
                     }
                 }
-                if root.idle-on: TileBreak { }
+                if root.idle-on: Divider { }
                 if root.idle-on: SubSetting {
                     title: "Dim after";
                     NumberBox {
@@ -708,7 +691,7 @@ export component SettingsWindow inherits Window {
                 }
             }
             VerticalLayout {
-                spacing: Style.joined-gap;
+                spacing: Style.divider;
                 for p[i] in root.schedule: ScheduleCard {
                     joined-top: i > 0;
                     joined-bottom: i < root.schedule.length - 1;

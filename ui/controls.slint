@@ -1,4 +1,3 @@
-import { Slider, Switch, Button, ComboBox, SpinBox, LineEdit, Palette } from "std-widgets.slint";
 import { Style } from "style.slint";
 
 export component Icon inherits Text {
@@ -22,26 +21,24 @@ component FocusRing {
     }
 }
 
-/// On Material it is round at rest, squarer while pressed, and the gear turns on hover.
+/// It is round at rest, squarer while pressed, and the gear turns on hover.
 export component SettingsButton inherits TouchArea {
     width: 40px;
     Rectangle {
-        width: Style.material ? 40px : 32px;
+        width: 40px;
         height: self.width;
-        border-radius: !Style.material ? 4px : root.pressed ? 12px : 20px;
+        border-radius: root.pressed ? 12px : 20px;
         animate border-radius { duration: 300ms; easing: ease-out-back; }
-        background: Style.material ? Style.secondary-container : transparent;
+        background: Style.secondary-container;
         Rectangle {
             border-radius: parent.border-radius;
-            background: Style.material
-                ? Style.on-secondary-container.with-alpha(root.pressed ? 0.1 : root.has-hover ? 0.08 : 0)
-                : root.pressed ? (Style.dark ? #ffffff0a : #00000008) : root.has-hover ? (Style.dark ? #ffffff0f : #0000000a) : transparent;
+            background: Style.on-secondary-container.with-alpha(root.pressed ? 0.1 : root.has-hover ? 0.08 : 0);
         }
     }
     Icon {
         text: "\u{E713}";
-        color: Style.material ? Style.on-secondary-container : Style.text;
-        transform-rotation: Style.material && root.has-hover ? 60deg : 0deg;
+        color: Style.on-secondary-container;
+        transform-rotation: root.has-hover ? 60deg : 0deg;
         animate transform-rotation { duration: 450ms; easing: ease-out-back; }
     }
 }
@@ -161,8 +158,7 @@ export component LevelSlider {
     in property <int> step: 2;
     in-out property <float> value;
     callback changed(int);
-    // The sliders sit inside conditionals, which hide their own minimum from the layout.
-    min-height: Style.material ? 52px : 20px;
+    min-height: 52px;
 
     TouchArea {
         enabled: root.enabled;
@@ -173,7 +169,7 @@ export component LevelSlider {
             }
             accept
         }
-        if Style.material: FocusScope {
+        FocusScope {
             width: 100%;
             height: 100%;
             enabled: root.enabled;
@@ -212,42 +208,22 @@ export component LevelSlider {
                 changed(v) => { root.changed(v); }
             }
         }
-        if !Style.material: Slider {
-            width: 100%;
-            height: 100%;
-            minimum: 0;
-            maximum: 100;
-            enabled: root.enabled;
-            value <=> root.value;
-            changed(v) => { root.changed(round(v)); }
-        }
     }
 }
 
 /// A level display that takes no input, for the overlay.
 export component LevelBar {
     in property <int> value;
-    if Style.material: ExpressiveSlider {
+    ExpressiveSlider {
         width: 100%;
         height: 100%;
         track: 12px;
         icon: false;
         value: root.value;
     }
-    if !Style.material: Rectangle {
-        height: 4px;
-        border-radius: 2px;
-        background: Style.dark ? #ffffff28 : #00000024;
-        Rectangle {
-            x: 0;
-            width: parent.width * root.value / 100;
-            border-radius: 2px;
-            background: Style.accent;
-        }
-    }
 }
 
-/// A group of setting rows: a bordered card on Windows; on Material, tiles with large outer corners.
+/// A group of setting rows: tiles with large outer corners.
 export component Card inherits Rectangle {
     // Set where the card continues a group above or below, which gives that edge small corners.
     in property <bool> joined-top;
@@ -257,8 +233,6 @@ export component Card inherits Rectangle {
     border-bottom-left-radius: root.joined-bottom ? Style.joined-radius : Style.card-radius;
     border-bottom-right-radius: self.border-bottom-left-radius;
     background: Style.card;
-    border-width: Style.card-border;
-    border-color: Style.stroke;
     VerticalLayout {
         @children
     }
@@ -282,34 +256,21 @@ component Notch inherits Rectangle {
     }
 }
 
-/// A line between rows on Windows; on Material, a gap that splits them into tiles.
+/// A gap that splits rows into tiles.
 export component Divider inherits Rectangle {
     height: Style.divider;
-    background: Style.stroke;
-    if Style.material: Notch { x: 0; y: -self.height; }
-    if Style.material: Notch { x: parent.width - self.width; y: -self.height; right: true; }
-    if Style.material: Notch { x: 0; y: parent.height; below: true; }
-    if Style.material: Notch { x: parent.width - self.width; y: parent.height; right: true; below: true; }
+    background: Style.window;
+    Notch { x: 0; y: -self.height; }
+    Notch { x: parent.width - self.width; y: -self.height; right: true; }
+    Notch { x: 0; y: parent.height; below: true; }
+    Notch { x: parent.width - self.width; y: parent.height; right: true; below: true; }
 }
 
-/// Splits rows into tiles on Material; nothing on Windows.
-export component TileBreak inherits Divider {
-    height: Style.tile-break;
-}
-
-/// A setting's leading icon; on Material it sits on a scalloped shape.
+/// A setting's leading icon, on a scalloped shape.
 export component RowIcon {
     in property <string> icon;
-    width: Style.setting-icon;
-    if !Style.material: Text {
-        width: 100%;
-        height: 100%;
-        text: root.icon;
-        font-family: Style.icons;
-        font-size: 18px;
-        vertical-alignment: center;
-    }
-    if Style.material: Rectangle {
+    width: 40px;
+    Rectangle {
         y: (parent.height - self.height) / 2;
         height: 40px;
         Path {
@@ -326,10 +287,15 @@ export component RowIcon {
     }
 }
 
-component M3Switch {
+/// An on/off switch with a handle that grows and shows a check.
+export component Toggle {
     in property <bool> enabled: true;
     in-out property <bool> checked;
     callback toggled;
+    min-width: 52px;
+    min-height: 32px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
     accessible-role: switch;
     accessible-enabled: root.enabled;
     accessible-checkable: true;
@@ -394,75 +360,40 @@ component M3Switch {
     }
 }
 
-/// An on/off switch: Windows 11, or the M3 switch with a handle that grows and shows a check.
-export component Toggle {
-    in property <bool> enabled: true;
-    in-out property <bool> checked;
-    callback toggled;
-    // The switches sit inside conditionals, which hide their own size from the layout.
-    min-width: Style.material ? 52px : 40px;
-    min-height: Style.material ? 32px : 20px;
-    horizontal-stretch: 0;
-    vertical-stretch: 0;
-    if Style.material: M3Switch {
-        width: 100%;
-        height: 100%;
-        enabled: root.enabled;
-        checked <=> root.checked;
-        toggled => { root.toggled(); }
-    }
-    if !Style.material: Switch {
-        width: 100%;
-        height: 100%;
-        enabled: root.enabled;
-        checked <=> root.checked;
-        toggled => { root.toggled(); }
-    }
-}
-
-/// Picks one of a few options: a Windows segmented control, or an M3 Expressive connected button group.
+/// Picks one of a few options: an M3 Expressive connected button group. The keyboard does not reach it: a
+/// stray arrow key would switch the monitor away from this PC.
 export component Segmented inherits VerticalLayout {
     in property <[string]> model;
     in property <int> current-index;
-    in property <length> segment-width: Style.material ? 100px : 84px;
-    /// Whether Tab reaches it and the arrow keys change it.
-    in property <bool> keyboard: true;
+    in property <length> segment-width;
     callback selected(int);
     alignment: center;
 
     function select(i: int) {
-        if i != root.current-index && i >= 0 && i < root.model.length {
+        if i != root.current-index {
             root.selected(i);
         }
     }
 
     Rectangle {
-        height: Style.material ? 40px : 32px;
-        border-radius: Style.material ? 20px : 4px;
-        background: Style.material ? transparent : Palette.control-background;
-        border-width: Style.material ? 0 : 1px;
-        border-color: Palette.border;
+        height: 40px;
         accessible-role: radio-group;
-        if fs.has-focus: FocusRing { radius: parent.border-radius; }
         HorizontalLayout {
-            padding: Style.material ? 0 : 1px;
-            spacing: Style.material ? 2px : 0;
+            spacing: 2px;
             for item[i] in root.model: seg := Rectangle {
                 property <bool> on: i == root.current-index;
                 property <bool> start: i == 0;
                 property <bool> end: i == root.model.length - 1;
-                property <length> outer: Style.material ? 20px : 3px;
-                property <length> inner: !Style.material ? 0 : self.on ? 20px : ta.pressed ? 4px : 8px;
+                property <length> outer: 20px;
+                property <length> inner: self.on ? 20px : ta.pressed ? 4px : 8px;
                 width: root.segment-width;
                 border-top-left-radius: self.start ? self.outer : self.inner;
                 border-bottom-left-radius: self.border-top-left-radius;
                 border-top-right-radius: self.end ? self.outer : self.inner;
                 border-bottom-right-radius: self.border-top-right-radius;
                 animate border-top-left-radius, border-top-right-radius { duration: 300ms; easing: ease-out-back; }
-                background: Style.material
-                    ? (self.on ? Style.secondary-container : transparent)
-                    : self.on ? Palette.accent-background : transparent;
-                border-width: Style.material && !self.on ? 1px : 0;
+                background: self.on ? Style.secondary-container : transparent;
+                border-width: self.on ? 0 : 1px;
                 border-color: Style.outline;
                 animate background { duration: 150ms; easing: ease; }
                 accessible-role: radio-button;
@@ -475,23 +406,20 @@ export component Segmented inherits VerticalLayout {
                     border-bottom-left-radius: parent.border-bottom-left-radius;
                     border-top-right-radius: parent.border-top-right-radius;
                     border-bottom-right-radius: parent.border-bottom-right-radius;
-                    background: parent.on && !Style.material ? transparent
-                        : ta.pressed ? Style.pressed : ta.has-hover ? Style.hover : transparent;
+                    background: ta.pressed ? Style.pressed : ta.has-hover ? Style.hover : transparent;
                 }
                 HorizontalLayout {
                     alignment: center;
                     spacing: 6px;
-                    if Style.material && seg.on && root.segment-width >= 100px: Icon {
+                    if seg.on && root.segment-width >= 100px: Icon {
                         text: "\u{E73E}";
                         color: Style.on-secondary-container;
                     }
                     Text {
                         text: item;
                         vertical-alignment: center;
-                        font-weight: Style.material ? 600 : 400;
-                        color: Style.material
-                            ? (seg.on ? Style.on-secondary-container : Style.secondary)
-                            : seg.on ? Palette.accent-foreground : Style.text;
+                        font-weight: 600;
+                        color: seg.on ? Style.on-secondary-container : Style.secondary;
                     }
                 }
                 ta := TouchArea {
@@ -499,26 +427,11 @@ export component Segmented inherits VerticalLayout {
                 }
             }
         }
-        fs := FocusScope {
-            x: 0;
-            width: 0;
-            enabled: root.keyboard;
-            key-pressed(event) => {
-                if event.text == Key.LeftArrow {
-                    root.select(root.current-index - 1);
-                    return accept;
-                }
-                if event.text == Key.RightArrow {
-                    root.select(root.current-index + 1);
-                    return accept;
-                }
-                reject
-            }
-        }
     }
 }
 
-component M3Button inherits Rectangle {
+/// A push button: a pill, filled when `primary` and tonal otherwise.
+export component PushButton inherits Rectangle {
     in property <string> text;
     in property <bool> primary;
     callback clicked();
@@ -565,29 +478,12 @@ component M3Button inherits Rectangle {
     if fs.has-focus: FocusRing { radius: root.border-radius; }
 }
 
-/// A push button: Windows 11, or an M3 pill, filled when `primary` and tonal otherwise.
-export component PushButton inherits HorizontalLayout {
-    in property <string> text;
-    in property <bool> primary;
-    callback clicked();
-    if Style.material: M3Button {
-        text: root.text;
-        primary: root.primary;
-        clicked => { root.clicked(); }
-    }
-    if !Style.material: Button {
-        text: root.text;
-        primary: root.primary;
-        clicked => { root.clicked(); }
-    }
-}
-
-/// A full-width choice in a list: a Windows button, or an M3 list tile.
+/// A full-width choice in a list, as a tile.
 export component ListButton inherits VerticalLayout {
     in property <string> text;
     callback clicked();
-    if Style.material: TileBreak { }
-    if Style.material: Rectangle {
+    Divider { }
+    Rectangle {
         min-height: 48px;
         background: ta.pressed ? Style.pressed : ta.has-hover ? Style.hover : transparent;
         accessible-role: button;
@@ -623,13 +519,9 @@ export component ListButton inherits VerticalLayout {
             border-color: Style.secondary;
         }
     }
-    if !Style.material: Button {
-        text: root.text;
-        clicked => { root.clicked(); }
-    }
 }
 
-/// A round icon button; on Material it squares off while pressed.
+/// A round icon button that squares off while pressed.
 export component IconButton inherits TouchArea {
     in property <string> icon;
     width: Style.icon-button;
@@ -637,17 +529,17 @@ export component IconButton inherits TouchArea {
     accessible-role: button;
     accessible-action-default => { self.clicked(); }
     Rectangle {
-        border-radius: !Style.material ? 4px : root.pressed ? 12px : self.height / 2;
+        border-radius: root.pressed ? 12px : self.height / 2;
         animate border-radius { duration: 300ms; easing: ease-out-back; }
         background: root.pressed ? Style.pressed : root.has-hover ? Style.hover : transparent;
     }
     Text {
         text: root.icon;
         font-family: Style.icons;
-        font-size: Style.material ? 20px : 16px;
-        color: Style.material ? Style.secondary : Style.text;
+        font-size: 20px;
+        color: Style.secondary;
     }
-    if Style.material: FocusScope {
+    FocusScope {
         x: 0;
         width: 0;
         key-pressed(event) => {
@@ -665,16 +557,13 @@ export component IconButton inherits TouchArea {
     }
 }
 
-/// A selected page in the settings navigation: an accent bar on Windows, an M3 pill on Material.
+/// A page in the settings navigation, with a pill behind the selected one.
 export component NavItem inherits Rectangle {
     in property <string> icon;
     in property <string> label;
     in property <bool> selected;
     callback clicked();
-    height: Style.nav-height;
-    border-radius: Style.material ? self.height / 2 : 4px;
-    background: Style.material ? transparent
-        : touch.pressed ? Style.pressed : root.selected || touch.has-hover ? Style.hover : transparent;
+    height: 48px;
     accessible-role: tab;
     accessible-label: root.label;
     accessible-item-selected: root.selected;
@@ -682,7 +571,7 @@ export component NavItem inherits Rectangle {
     touch := TouchArea {
         clicked => { root.clicked(); }
     }
-    if Style.material: Rectangle {
+    Rectangle {
         // The pill widens from the middle when the page is chosen.
         width: root.selected ? parent.width : parent.width * 0.5;
         border-radius: self.height / 2;
@@ -691,37 +580,30 @@ export component NavItem inherits Rectangle {
         animate width { duration: 400ms; easing: ease-out-back; }
         animate opacity { duration: 150ms; easing: ease; }
     }
-    if Style.material: Rectangle {
+    Rectangle {
         border-radius: self.height / 2;
         background: touch.pressed ? Style.pressed : touch.has-hover ? Style.hover : transparent;
     }
-    if root.selected && !Style.material: Rectangle {
-        x: 0;
-        width: 3px;
-        height: 16px;
-        border-radius: 1.5px;
-        background: Palette.accent-background;
-    }
     HorizontalLayout {
-        padding-left: Style.material ? 16px : 12px;
+        padding-left: 16px;
         spacing: 12px;
         Text {
             text: root.icon;
             font-family: Style.icons;
-            font-size: Style.material ? 18px : 16px;
+            font-size: 18px;
             width: 20px;
-            color: !Style.material ? Style.text : root.selected ? Style.on-secondary-container : Style.secondary;
+            color: root.selected ? Style.on-secondary-container : Style.secondary;
             horizontal-alignment: center;
             vertical-alignment: center;
         }
         Text {
             text: root.label;
-            font-weight: Style.material && root.selected ? 600 : 400;
-            color: !Style.material ? Style.text : root.selected ? Style.on-secondary-container : Style.secondary;
+            font-weight: root.selected ? 600 : 400;
+            color: root.selected ? Style.on-secondary-container : Style.secondary;
             vertical-alignment: center;
         }
     }
-    if Style.material: FocusScope {
+    FocusScope {
         x: 0;
         width: 0;
         key-pressed(event) => {
@@ -778,7 +660,7 @@ component StepButton inherits TouchArea {
     }
 }
 
-component M3Stepper {
+component Stepper {
     in property <int> minimum;
     in property <int> maximum: 100;
     in-out property <int> value;
@@ -871,16 +753,15 @@ component M3Stepper {
     }
 }
 
-/// A number with typed entry: a Windows spin box, or an M3 stepper with round − and + buttons.
+/// A number with typed entry, between round − and + buttons.
 export component NumberBox {
     in property <int> minimum;
     in property <int> maximum: 100;
     in-out property <int> value;
     callback edited(int);
-    min-height: Style.material ? 40px : 30px;
+    min-height: 40px;
     horizontal-stretch: 1;
     vertical-stretch: 0;
-    // Behind both, so the wheel reaches it wherever the box does not use it itself.
     TouchArea {
         width: 100%;
         height: 100%;
@@ -892,15 +773,7 @@ export component NumberBox {
             }
             accept
         }
-        if Style.material: M3Stepper {
-            width: 100%;
-            height: 100%;
-            minimum: root.minimum;
-            maximum: root.maximum;
-            value <=> root.value;
-            edited(v) => { root.edited(v); }
-        }
-        if !Style.material: SpinBox {
+        Stepper {
             width: 100%;
             height: 100%;
             minimum: root.minimum;
@@ -911,13 +784,17 @@ export component NumberBox {
     }
 }
 
-component M3Dropdown inherits Rectangle {
+/// A list to choose from: a menu under a tonal field.
+export component Dropdown inherits Rectangle {
     in property <[string]> model;
     in-out property <int> current-index;
     callback selected(string);
     property <bool> open;
     property <length> item-height: 40px;
     property <int> visible-items: min(6, root.model.length);
+    min-height: 40px;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
     border-radius: root.open ? 12px : self.height / 2;
     animate border-radius { duration: 300ms; easing: ease-out-back; }
     background: Style.surface-highest;
@@ -1059,35 +936,15 @@ component M3Dropdown inherits Rectangle {
     }
 }
 
-/// A list to choose from: a Windows combo box, or an M3 menu under a tonal field.
-export component Dropdown {
-    in property <[string]> model;
-    in-out property <int> current-index;
-    callback selected(string);
-    min-height: Style.material ? 40px : 32px;
-    horizontal-stretch: 1;
-    vertical-stretch: 0;
-    if Style.material: M3Dropdown {
-        width: 100%;
-        height: 100%;
-        model: root.model;
-        current-index <=> root.current-index;
-        selected(v) => { root.selected(v); }
-    }
-    if !Style.material: ComboBox {
-        width: 100%;
-        height: 100%;
-        model: root.model;
-        current-index <=> root.current-index;
-        selected(v) => { root.selected(v); }
-    }
-}
-
-component M3Field inherits Rectangle {
+/// A text entry: an outlined field, or a search bar with `search`.
+export component TextField inherits Rectangle {
     in property <string> placeholder-text;
     in property <bool> search;
     in-out property <string> text <=> input.text;
     callback edited(string);
+    min-height: 40px;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
     border-radius: root.search ? self.height / 2 : 12px;
     background: root.search ? Style.surface-highest : transparent;
     border-width: root.search ? 0 : input.has-focus ? 2px : 1px;
@@ -1130,43 +987,17 @@ component M3Field inherits Rectangle {
     }
 }
 
-/// A text entry: a Windows line edit, or an M3 outlined field; `search` makes it an M3 search bar.
-export component TextField {
-    in property <string> placeholder-text;
-    in property <bool> search;
-    in-out property <string> text;
-    callback edited(string);
-    min-height: Style.material ? 40px : 32px;
-    horizontal-stretch: 1;
-    vertical-stretch: 0;
-    if Style.material: M3Field {
-        width: 100%;
-        height: 100%;
-        search: root.search;
-        placeholder-text: root.placeholder-text;
-        text <=> root.text;
-        edited(t) => { root.edited(t); }
-    }
-    if !Style.material: LineEdit {
-        width: 100%;
-        height: 100%;
-        placeholder-text: root.placeholder-text;
-        text <=> root.text;
-        edited(t) => { root.edited(t); }
-    }
-}
-
-/// A value slider: Windows 11, or the small M3 Expressive slider.
+/// A value slider: the small M3 Expressive slider.
 export component ValueSlider {
     in property <float> minimum;
     in property <float> maximum: 100;
     in-out property <float> value;
     callback changed(float);
     callback released(float);
-    min-height: Style.material ? 28px : 20px;
+    min-height: 28px;
     horizontal-stretch: 1;
     vertical-stretch: 0;
-    if Style.material: FocusScope {
+    FocusScope {
         width: 100%;
         height: 100%;
         focus-on-click: false;
@@ -1201,45 +1032,15 @@ export component ValueSlider {
             released => { root.released(root.value); }
         }
     }
-    if !Style.material: Slider {
-        width: 100%;
-        height: 100%;
-        minimum: root.minimum;
-        maximum: root.maximum;
-        value <=> root.value;
-        changed(v) => { root.changed(v); }
-        released(v) => { root.released(v); }
-    }
 }
 
-component Thumb inherits Rectangle {
-    width: 20px;
-    height: 20px;
-    Rectangle {
-        width: 20px;
-        height: 20px;
-        border-radius: 10px;
-        background: Style.dark ? #454545 : #ffffff;
-        border-width: 1px;
-        border-color: Style.dark ? @linear-gradient(180deg, #FFFFFF17 0%, #FFFFFF12 100%) : @linear-gradient(180deg, #0000000F 0%, #00000029 100%);
-    }
-    Rectangle {
-        x: 4px;
-        y: 4px;
-        width: 12px;
-        height: 12px;
-        border-radius: 6px;
-        background: Palette.accent-background;
-    }
-}
-
-/// Picks a range: Windows 11 thumbs on a rail, or an M3 Expressive range slider.
+/// Picks a range: an M3 Expressive range slider.
 export component RangeSlider inherits Rectangle {
     in-out property <int> min: 0;
     in-out property <int> max: 100;
     callback changed();
 
-    property <length> thumb-size: Style.material ? 4px : 20px;
+    property <length> thumb-size: 4px;
     property <length> travel: root.width - root.thumb-size;
     property <length> min-x: root.travel * root.min / 100;
     property <length> max-x: root.travel * root.max / 100;
@@ -1260,28 +1061,7 @@ export component RangeSlider inherits Rectangle {
         }
     }
 
-    if !Style.material: Rectangle {
-        rail := Rectangle {
-            x: root.thumb-size / 2;
-            y: (root.height - self.height) / 2;
-            width: root.travel;
-            height: 4px;
-            border-radius: 2px;
-            background: Palette.border;
-        }
-        Rectangle {
-            x: rail.x + root.min-x;
-            y: rail.y;
-            width: root.max-x - root.min-x;
-            height: rail.height;
-            border-radius: rail.border-radius;
-            background: Palette.accent-background;
-        }
-        Thumb { x: root.min-x; y: (root.height - self.height) / 2; }
-        Thumb { x: root.max-x; y: (root.height - self.height) / 2; }
-    }
-
-    if Style.material: Rectangle {
+    Rectangle {
         property <length> track: 16px;
         property <length> gap: 6px;
         property <length> inner: 3px;

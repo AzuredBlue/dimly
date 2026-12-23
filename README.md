@@ -6,10 +6,9 @@ laptop panels over WMI. It also runs on KDE Plasma, see [Linux](#linux).
 **Under 1 MB of RAM at idle on Windows**, as Task Manager shows it, measured on Windows 11 with two
 external monitors. Dimly hands its memory back to Windows a few seconds after its windows close.
 
-| | Material 3 Expressive (default) | Windows 11 |
-|:--|:--:|:--:|
-| Tray flyout | <img src="docs/material-flyout.png" width="320" alt="Material flyout"> | <img src="docs/windows-flyout.png" width="320" alt="Windows flyout"> |
-| Settings | <img src="docs/material-settings.png" width="400" alt="Material settings"> | <img src="docs/windows-settings.png" width="400" alt="Windows settings"> |
+| Tray flyout | Settings |
+|:--:|:--:|
+| <img src="docs/material-flyout.png" width="320" alt="Tray flyout"> | <img src="docs/material-settings.png" width="400" alt="Settings"> |
 
 - Click the tray icon for a slider per display; click away or press Esc to close it. With the
   slider focused, the arrow keys, Page Up/Down, Home and End move it.
@@ -21,9 +20,8 @@ external monitors. Dimly hands its memory back to Windows a few seconds after it
 - Presets: add levels in Settings → General → Presets. They appear as buttons in the flyout that
   set every shown display, and each can have a hotkey.
 - Turn off displays from the tray menu or a hotkey.
-- Two looks: Material 3 Expressive, coloured from your Windows accent colour and set in Google Sans
-  Flex, or Windows 11.
-  Switch in Settings → General → Style.
+- The look is Material 3 Expressive, coloured from your system's accent colour and set in Google Sans
+  Flex.
 - Scroll over the tray icon to adjust all shown displays. In Settings → General, you can invert
   scrolling and move the brightness overlay from the bottom center to just above the tray icon.
 - In Settings, you can start Dimly with Windows, hide or rename displays, and link their sliders.
@@ -166,8 +164,8 @@ and Ubuntu).
 MIT, see [LICENSE](LICENSE).
 
 The user interface is built with [Slint](https://slint.dev), used under the Slint Royalty-free License.
-The Material look uses [Google Sans Flex](https://github.com/googlefonts/googlesans-flex), a subset of
-which is embedded under the [SIL Open Font License 1.1](ui/fonts/OFL.txt). On Linux, the icons are
+Text is set in [Google Sans Flex](https://github.com/googlefonts/googlesans-flex), a subset of which is
+embedded under the [SIL Open Font License 1.1](ui/fonts/OFL.txt). On Linux, the icons are
 [Material Symbols](https://github.com/google/material-design-icons), under the
 [Apache License 2.0](ui/fonts/DimlyIcons-LICENSE.txt).
 

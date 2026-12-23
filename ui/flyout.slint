@@ -1,4 +1,3 @@
-import { Palette } from "std-widgets.slint";
 import { Style } from "style.slint";
 import { Icon, LevelSlider, PushButton, Segmented, SettingsButton, ValueSlider } from "controls.slint";
 
@@ -40,8 +39,8 @@ component Level inherits Text {
     text: display.ready ? round(level) : "–";
     width: display.failed ? 0 : 28px;
     visible: !display.failed;
-    color: Style.value;
-    font-weight: Style.value-weight;
+    color: Style.primary;
+    font-weight: 700;
     horizontal-alignment: right;
     vertical-alignment: center;
 }
@@ -53,7 +52,6 @@ component DisplayRow inherits VerticalLayout {
     callback set-brightness(int);
     callback expand();
     height: Style.row-height;
-    spacing: Style.row-spacing;
     HorizontalLayout {
         spacing: 8px;
         Icon { text: "\u{E7F4}"; font-size: 14px; color: Style.secondary; }
@@ -76,36 +74,31 @@ component DisplayRow inherits VerticalLayout {
                 clicked => { root.expand(); }
             }
         }
-        if Style.value-on-label: Level { display: root.display; level: s.value; }
+        Level { display: root.display; level: s.value; }
     }
-    HorizontalLayout {
-        spacing: 12px;
-        Rectangle {
-            horizontal-stretch: 1;
-            s := LevelSlider {
-                width: 100%;
-                height: 100%;
-                value: root.display.value;
-                enabled: root.display.ready;
-                visible: !root.display.failed;
-                step: root.step;
-                changed(v) => { root.set-brightness(v); }
-            }
-            if root.display.failed: Rectangle {
-                border-radius: 16px;
-                background: Style.error-background;
-                Text {
-                    x: Style.error-inset;
-                    width: parent.width - 2 * Style.error-inset;
-                    text: "No response. Check DDC/CI in the monitor menu.";
-                    font-size: 12px;
-                    color: Style.error-text;
-                    wrap: word-wrap;
-                    vertical-alignment: center;
-                }
+    Rectangle {
+        s := LevelSlider {
+            width: 100%;
+            height: 100%;
+            value: root.display.value;
+            enabled: root.display.ready;
+            visible: !root.display.failed;
+            step: root.step;
+            changed(v) => { root.set-brightness(v); }
+        }
+        if root.display.failed: Rectangle {
+            border-radius: 16px;
+            background: Style.error-background;
+            Text {
+                x: 16px;
+                width: parent.width - 32px;
+                text: "No response. Check DDC/CI in the monitor menu.";
+                font-size: 12px;
+                color: Style.error-text;
+                wrap: word-wrap;
+                vertical-alignment: center;
             }
         }
-        if !Style.value-on-label: Level { display: root.display; level: s.value; }
     }
 }
 
@@ -143,8 +136,8 @@ component ControlSlider inherits HorizontalLayout {
     Text {
         text: round(s.value);
         width: 28px;
-        color: Style.value;
-        font-weight: Style.value-weight;
+        color: Style.primary;
+        font-weight: 700;
         horizontal-alignment: right;
         vertical-alignment: center;
     }
@@ -184,10 +177,8 @@ component MonitorPanel inherits VerticalLayout {
         if root.controls.inputs.length > 0: Segmented {
             horizontal-stretch: 1;
             model: root.controls.inputs;
-            // A stray arrow key would switch the monitor away from this PC.
-            keyboard: false;
-            // Segments share what is left of the line; Windows' have a 1 px frame, Material's 2 px gaps.
-            segment-width: (root.line-width - input.label-width - input.spacing - (Style.material ? (self.model.length - 1) * 2px : 2px))
+            // Segments share what is left of the line, with 2 px gaps.
+            segment-width: (root.line-width - input.label-width - input.spacing - (self.model.length - 1) * 2px)
                 / self.model.length;
             current-index: root.controls.input;
             selected(i) => { root.input-selected(i); }
@@ -199,13 +190,13 @@ component QuickButton inherits TouchArea {
     in property <string> icon;
     in property <bool> checked;
     in property <bool> spinning;
-    width: Style.material ? 44px : 40px;
+    width: 44px;
     Rectangle {
-        width: Style.material ? 40px : 32px;
+        width: 40px;
         height: self.width;
-        border-radius: !Style.material ? 4px : root.pressed ? 12px : 20px;
+        border-radius: root.pressed ? 12px : 20px;
         animate border-radius { duration: 300ms; easing: ease-out-back; }
-        background: !root.checked ? transparent : Style.material ? Style.primary : Style.accent;
+        background: root.checked ? Style.primary : transparent;
         Rectangle {
             border-radius: parent.border-radius;
             background: root.pressed ? Style.pressed : root.has-hover ? Style.hover : transparent;
@@ -213,7 +204,7 @@ component QuickButton inherits TouchArea {
     }
     Icon {
         text: root.icon;
-        color: !root.checked ? (Style.material ? Style.secondary : Style.text) : Style.material ? Style.on-primary : Palette.accent-foreground;
+        color: root.checked ? Style.on-primary : Style.secondary;
         transform-rotation: root.spinning ? mod(animation-tick() / 1ms, 1000) * 0.36deg : 0deg;
     }
 }
@@ -226,21 +217,15 @@ component Bar inherits Rectangle {
         : refresh.has-hover ? "Refresh displays" : resume.has-hover ? "Resume schedule" : "";
     property <length> quick-width: ((quick.link ? 1 : 0) + 1 + (quick.resume ? 1 : 0)) * refresh.width;
     height: Style.bar-height;
-    background: Style.bar-background;
-    Rectangle {
-        y: 0;
-        height: 1px;
-        background: Style.bar-line;
-    }
     HorizontalLayout {
         padding-left: Style.pad;
-        padding-right: Style.bar-end-pad;
-        padding-top: Style.bar-height - 40px;
+        padding-right: Style.pad;
+        padding-top: Style.pad;
         Text {
             text: root.hint == "" ? "Brightness" : root.hint;
-            font-size: root.hint == "" ? Style.title-size : min(Style.title-size, 14px);
-            font-weight: root.hint == "" ? Style.title-weight : 400;
-            color: root.hint == "" ? Style.title-color : Style.secondary;
+            font-size: root.hint == "" ? 18px : 14px;
+            font-weight: root.hint == "" ? 600 : 400;
+            color: root.hint == "" ? Style.text : Style.secondary;
             vertical-alignment: center;
             horizontal-stretch: 1;
         }
@@ -283,7 +268,7 @@ component Bar inherits Rectangle {
 }
 
 export component Flyout inherits Window {
-    default-font-family: Style.material ? "Google Sans Flex" : "";
+    default-font-family: "Google Sans Flex";
     in property <[Row]> rows;
     in property <int> step: 2;
     in property <[int]> presets;
@@ -322,7 +307,7 @@ export component Flyout inherits Window {
         }
 
         VerticalLayout {
-            if Style.bar-on-top: Bar {
+            Bar {
                 quick: root.quick;
                 open-settings => { root.open-settings(); }
                 quick-action(a) => { root.quick-action(a); }
@@ -362,11 +347,6 @@ export component Flyout inherits Window {
                         clicked => { root.preset(p); }
                     }
                 }
-            }
-            if !Style.bar-on-top: Bar {
-                quick: root.quick;
-                open-settings => { root.open-settings(); }
-                quick-action(a) => { root.quick-action(a); }
             }
         }
     }
