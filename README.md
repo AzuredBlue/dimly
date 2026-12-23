@@ -146,8 +146,8 @@ makepkg -si
   once Dimly is in the menu, so start it a second time after installing it.
 - Sunrise and sunset use the system's time zone.
 - Settings are stored in `~/.config/dimly/settings.txt`.
-- At idle, Dimly takes 4 MB of memory for itself, or 6 MB once its windows have been open. With the
-  parts of the program and of shared libraries in use, that is 21 and 32 MB (`RssAnon` and `VmRSS` in
+- At idle, Dimly takes 2 MB of memory for itself, or 3 MB once its windows have been open. With the
+  parts of the program and of shared libraries in use, that is 4 to 6 MB (`RssAnon` and `VmRSS` in
   `/proc/<pid>/status`). This was measured in a virtual Plasma 6.8 session without real monitors.
 
 ## Build
