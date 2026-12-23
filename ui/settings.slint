@@ -490,7 +490,7 @@ export component SettingsWindow inherits Window {
             Card {
                 Setting {
                     icon: "\u{E7E8}";
-                    title: "Start with Windows";
+                    title: Style.linux ? "Start at login" : "Start with Windows";
                     Toggle {
                         checked <=> root.autostart;
                         toggled => { root.autostart-toggled(self.checked); }

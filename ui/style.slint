@@ -6,6 +6,8 @@ export global Style {
     in property <bool> material;
     in property <color> seed: #0078d4;
     out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    out property <bool> linux: Platform.os == OperatingSystemType.linux;
+    out property <string> icons: linux ? "Dimly Icons" : "Segoe Fluent Icons";
 
     property <float> hue: seed.to-oklch().hue;
     property <float> chroma: min(seed.to-oklch().chroma * 1.15, 0.17);
