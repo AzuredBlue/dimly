@@ -804,6 +804,7 @@ dependencies = [
  "wayland-protocols",
  "wayland-protocols-plasma",
  "windows 0.101.0",
+ "xkbcommon-dl",
  "zbus",
 ]
 

@@ -18,26 +18,35 @@ pub const VK_DIVIDE: u32 = 0x6F;
 pub const VK_F1: u32 = 0x70;
 pub const VK_F24: u32 = 0x87;
 
-/// The actions on the Hotkeys page, in order, with their icon and title.
-fn actions(config: &Config) -> Vec<(Action, &'static str, String)> {
+/// The actions on the Hotkeys page, in order, with their icon.
+fn actions(config: &Config) -> Vec<(Action, &'static str)> {
     let mut actions = vec![
-        (Action::Up, "\u{E706}", "Increase brightness".into()),
-        (Action::Down, "\u{EC8A}", "Decrease brightness".into()),
-        (Action::Off, "\u{E7F4}", "Turn off displays".into()),
+        (Action::Up, "\u{E706}"),
+        (Action::Down, "\u{EC8A}"),
+        (Action::Off, "\u{E7F4}"),
     ];
-    let presets = config.presets.iter().map(|&v| {
-        (
-            Action::Preset(v),
-            "\u{E734}",
-            format!("Set brightness to {v}%"),
-        )
-    });
-    actions.extend(presets);
+    let presets = config.presets.iter();
+    actions.extend(presets.map(|&v| (Action::Preset(v), "\u{E734}")));
     actions
+}
+
+pub fn title(action: Action) -> String {
+    match action {
+        Action::Up => "Increase brightness".into(),
+        Action::Down => "Decrease brightness".into(),
+        Action::Off => "Turn off displays".into(),
+        Action::Preset(v) => format!("Set brightness to {v}%"),
+    }
 }
 
 const IN_USE: &str = "In use by another app";
 const USED_BY_OTHER: &str = "Used by the other shortcut";
+const ADD_MODIFIER: &str = if cfg!(windows) {
+    "Add Ctrl, Alt, Shift or Win"
+} else {
+    "Add Ctrl, Alt, Shift or Meta"
+};
+const WIN: &str = if cfg!(windows) { "Win + " } else { "Meta + " };
 
 /// The keys, besides letters, digits, punctuation and F1-F24, with their Slint and display names.
 const KEYS: [(Key, u32, &str); 12] = [
@@ -164,6 +173,7 @@ pub fn record(ui: &SettingsWindow, row: i32) {
         ui.set_recording(row);
         refresh(ui, &a.config, None);
     });
+    platform::window::capture_shortcuts(ui.window(), row >= 0);
 }
 
 fn key_pressed(ui: &SettingsWindow, text: &str, modifiers: u32) {
@@ -178,7 +188,7 @@ fn key_pressed(ui: &SettingsWindow, text: &str, modifiers: u32) {
     }
     let Some(vk) = virtual_key(c) else { return };
     if modifiers == 0 && !function_key(vk) {
-        let error = (action, "Add Ctrl, Alt, Shift or Win");
+        let error = (action, ADD_MODIFIER);
         return crate::with_app(|a| refresh(ui, &a.config, Some(error)));
     }
     assign(ui, action, Some((modifiers, vk)));
@@ -213,6 +223,7 @@ fn assign(ui: &SettingsWindow, action: Action, shortcut: Option<(u32, u32)>) {
         ui.set_recording(-1);
         refresh(ui, &a.config, error);
     });
+    platform::window::capture_shortcuts(ui.window(), false);
 }
 
 fn used_by_other(config: &Config, action: Action, shortcut: (u32, u32)) -> bool {
@@ -224,7 +235,7 @@ fn used_by_other(config: &Config, action: Action, shortcut: (u32, u32)) -> bool 
 
 /// Shows each action's shortcut, with `error` or why it is not registered.
 fn refresh(ui: &SettingsWindow, config: &Config, error: Option<(Action, &str)>) {
-    let rows = actions(config).into_iter().map(|(action, icon, title)| {
+    let rows = actions(config).into_iter().map(|(action, icon)| {
         let hotkey = config.hotkeys.iter().find(|h| h.action == action);
         let failed = FAILED.with_borrow(|f| f.contains(&action));
         let message = match (error, hotkey) {
@@ -237,7 +248,7 @@ fn refresh(ui: &SettingsWindow, config: &Config, error: Option<(Action, &str)>) 
         };
         Shortcut {
             icon: icon.into(),
-            title: title.into(),
+            title: title(action).into(),
             keys: hotkey.map_or_else(Default::default, |h| label(h.modifiers, h.vk).into()),
             error: message.into(),
         }
@@ -276,7 +287,7 @@ fn label(modifiers: u32, vk: u32) -> String {
         (MOD_CONTROL, "Ctrl + "),
         (MOD_ALT, "Alt + "),
         (MOD_SHIFT, "Shift + "),
-        (MOD_WIN, "Win + "),
+        (MOD_WIN, WIN),
     ]
     .iter()
     .filter(|m| modifiers & m.0 != 0)

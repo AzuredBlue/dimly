@@ -50,6 +50,9 @@ pub fn popup_attributes(a: WindowAttributes) -> WindowAttributes {
 /// For each window, before it is shown. Nothing to do.
 pub fn prepare(_: &slint::Window) {}
 
+/// Windows always gives a registered hotkey to its app.
+pub fn capture_shortcuts(_: &slint::Window, _: bool) {}
+
 fn hwnd(window: &slint::Window) -> Option<HWND> {
     use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
     window

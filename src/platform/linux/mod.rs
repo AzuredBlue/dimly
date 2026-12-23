@@ -98,6 +98,7 @@ pub fn listen() {
     }
     brightness::watch();
     watch_accent();
+    hotkeys::watch();
     time::watch(|| with_app(App::reschedule));
 }
 

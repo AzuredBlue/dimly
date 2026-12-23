@@ -170,7 +170,8 @@ pub fn show(
     let weak = ui.as_weak();
     ui.on_caption_changed(move || weak.upgrade().iter().for_each(paint_caption));
     let weak = ui.as_weak();
-    ui.window().on_winit_window_event(move |w, _| {
+    ui.window().on_winit_window_event(move |w, event| {
+        platform::hotkeys::seen(event);
         if let Some(icon) = icon.take() {
             window::set_taskbar_icon(w, icon);
             weak.upgrade().iter().for_each(paint_caption);

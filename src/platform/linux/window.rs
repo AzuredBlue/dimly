@@ -14,8 +14,13 @@ use std::cell::{Cell, OnceCell, RefCell};
 use wayland_backend::client::{Backend, ObjectId};
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::wl_registry::{self, WlRegistry};
+use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, delegate_noop};
+use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::{
+    zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1 as ShortcutsInhibitManager,
+    zwp_keyboard_shortcuts_inhibitor_v1::ZwpKeyboardShortcutsInhibitorV1 as ShortcutsInhibitor,
+};
 use wayland_protocols_plasma::plasma_shell::client::org_kde_plasma_shell::OrgKdePlasmaShell;
 use wayland_protocols_plasma::plasma_shell::client::org_kde_plasma_surface::{
     OrgKdePlasmaSurface, Role,
@@ -32,11 +37,12 @@ pub fn prepare(window: &slint::Window) {
     let _ = window.set_rendering_notifier(|_, _| {});
 }
 
-/// The Plasma shell on winit's connection.
+/// The Plasma shell, and what turns shortcuts off, on winit's connection.
 struct Shell {
     connection: Connection,
     queue: RefCell<EventQueue<State>>,
     shell: OrgKdePlasmaShell,
+    shortcuts: Option<(ShortcutsInhibitManager, WlSeat)>,
 }
 
 struct State;
@@ -45,6 +51,8 @@ thread_local! {
     /// Bound once and never dropped: the protocol cannot destroy it, and its queue must not outlive
     /// winit's connection.
     static SHELL: OnceCell<Option<&'static Shell>> = const { OnceCell::new() };
+    /// While shortcuts are off.
+    static CAPTURE: RefCell<Option<ShortcutsInhibitor>> = const { RefCell::new(None) };
 }
 
 impl Shell {
@@ -58,13 +66,27 @@ impl Shell {
             let connection = Connection::from_backend(backend);
             let (globals, queue) = registry_queue_init::<State>(&connection).ok()?;
             let shell = globals.bind(&queue.handle(), 8..=8, ()).ok()?;
+            let manager = globals.bind(&queue.handle(), 1..=1, ()).ok();
+            let seat = globals.bind(&queue.handle(), 1..=1, ()).ok();
             Some(&*Box::leak(Box::new(Self {
                 connection,
                 queue: RefCell::new(queue),
                 shell,
+                shortcuts: manager.zip(seat),
             })))
         };
         SHELL.with(|s| *s.get_or_init(bind))
+    }
+
+    fn wl_surface(&self, window: &Window) -> Option<WlSurface> {
+        let RawWindowHandle::Wayland(handle) = window.window_handle().ok()?.as_raw() else {
+            return None;
+        };
+        // SAFETY: it is the window's wl_surface.
+        let id = unsafe {
+            ObjectId::from_ptr(WlSurface::interface(), handle.surface.as_ptr().cast()).ok()?
+        };
+        WlSurface::from_id(&self.connection, id).ok()
     }
 
     /// Makes `window` a Plasma window at a place. Before its first frame.
@@ -74,17 +96,10 @@ impl Shell {
         at: PhysicalPosition,
         r: Role,
     ) -> Option<OrgKdePlasmaSurface> {
-        let RawWindowHandle::Wayland(handle) = window.window_handle().ok()?.as_raw() else {
-            return None;
-        };
+        let surface = self.wl_surface(window)?;
         let mut queue = self.queue.borrow_mut();
         // The registry's events since the last popup.
         let _ = queue.dispatch_pending(&mut State);
-        // SAFETY: it is the window's wl_surface.
-        let id = unsafe {
-            ObjectId::from_ptr(WlSurface::interface(), handle.surface.as_ptr().cast()).ok()?
-        };
-        let surface = WlSurface::from_id(&self.connection, id).ok()?;
         let plasma = self.shell.get_surface(&surface, &queue.handle(), ());
         plasma.set_role(r as u32);
         plasma.set_position(at.x, at.y);
@@ -175,6 +190,26 @@ impl Dispatch<WlRegistry, GlobalListContents> for State {
 
 delegate_noop!(State: OrgKdePlasmaShell);
 delegate_noop!(State: OrgKdePlasmaSurface);
+delegate_noop!(State: ignore WlSeat);
+delegate_noop!(State: ShortcutsInhibitManager);
+delegate_noop!(State: ignore ShortcutsInhibitor);
+
+/// Whether combinations that are already shortcuts go to the window instead of running them.
+pub fn capture_shortcuts(window: &slint::Window, on: bool) {
+    let inhibit = |window: &Window| {
+        let shell = Shell::get(window)?;
+        let (manager, seat) = shell.shortcuts.as_ref()?;
+        let surface = shell.wl_surface(window)?;
+        let queue = shell.queue.borrow().handle();
+        Some(manager.inhibit_shortcuts(&surface, seat, &queue, ()))
+    };
+    if let Some(old) = CAPTURE.take() {
+        old.destroy();
+    }
+    if on {
+        CAPTURE.set(window.with_winit_window(inhibit).flatten());
+    }
+}
 
 fn holds(area: &Rect, x: i32, y: i32) -> bool {
     (area.left..area.right).contains(&x) && (area.top..area.bottom).contains(&y)

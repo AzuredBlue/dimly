@@ -1,5 +1,6 @@
 //! Hotkeys are registered on the hidden window: no hooks and nothing polled at idle.
 use crate::config::Hotkey;
+use slint::winit_030::winit::event::WindowEvent;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 
 /// Fails when another app already owns the combination.
@@ -13,6 +14,9 @@ pub fn unregister(id: i32) {
         let _ = UnregisterHotKey(Some(super::WINDOW.get()), id);
     }
 }
+
+/// Windows tells which keys are held at any time.
+pub fn seen(_: &WindowEvent) {}
 
 fn held(vk: VIRTUAL_KEY) -> bool {
     unsafe { GetKeyState(vk.0.into()) < 0 }
