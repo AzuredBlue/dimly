@@ -1,9 +1,9 @@
 # Dimly
 
 A small Windows tray app to set the brightness of your monitors: external displays over DDC/CI,
-laptop panels over WMI.
+laptop panels over WMI. It also runs on KDE Plasma, see [Linux](#linux).
 
-**Under 1 MB of RAM at idle**, as Task Manager shows it, measured on Windows 11 with two
+**Under 1 MB of RAM at idle on Windows**, as Task Manager shows it, measured on Windows 11 with two
 external monitors. Dimly hands its memory back to Windows a few seconds after its windows close.
 
 | | Material 3 Expressive (default) | Windows 11 |
@@ -100,13 +100,61 @@ hotkey	up	3	38
 
 The modifiers are a bit mask: `1` Alt, `2` Control, `4` Shift, `8` the Windows key.
 
+## Linux
+
+### Requirements
+
+- KDE Plasma 6.2 or later on Wayland, on a 64-bit PC. Dimly was only tested on Plasma 6.8; other
+  desktops and X11 do not work.
+- Its power manager, PowerDevil, which sets the brightness.
+- Optional, for a monitor's contrast, volume and input source: libddcutil 2 or later
+  (`libddcutil.so.5`) and access to `/dev/i2c-*`, which its package usually sets up.
+- Optional, to not dim while audio plays: `pactl`, which also works with PipeWire.
+
+### Install
+
+On Arch Linux and its derivatives, build and install a package from a checkout:
+
+```
+cd packaging/linux
+makepkg -si
+```
+
+Elsewhere, unpack `dimly-linux-x86_64.tar.gz` from the releases page. It needs glibc 2.39 or later.
+
+```
+sudo tar -xzf dimly-linux-x86_64.tar.gz -C /
+```
+
+### Differences from Windows
+
+- Brightness goes through Plasma's power manager, so Dimly and Plasma's own slider agree.
+- Hotkeys are KDE global shortcuts. Change them in Dimly, which sets them again when it starts,
+  rather than in System Settings. Dimly does not take a combination that another shortcut has. In
+  settings.txt, punctuation keys have the codes of a US keyboard.
+- **Dim when idle** also waits while an app keeps the screen on. Plasma dims the screen by itself
+  too: turn one of the two off in System Settings → Power Management or in Dimly.
+- **Brightness per app** lists apps by the name of their desktop file. Clicking the desktop or the
+  panel does not end an app's level. Before Plasma 6.8, KWin only tells Dimly which app is in front
+  if `dimly.desktop` is installed and its `Exec` is the full path of the program. It never does in a
+  sandbox such as Flatpak's.
+- Sunrise and sunset use the system's time zone.
+- The flyout and the overlay have square corners and no shadow.
+- Settings are stored in `~/.config/dimly/settings.txt`.
+- At idle, Dimly takes 4 MB of memory for itself, or 6 MB once its windows have been open. With the
+  parts of the program and of shared libraries in use, that is 21 and 32 MB (`RssAnon` and `VmRSS` in
+  `/proc/<pid>/status`). This was measured in a virtual Plasma 6.8 session without real monitors.
+
 ## Build
 
 ```
 cargo build --release
 ```
 
-The executable is `target\release\dimly.exe`. Settings are stored in `%APPDATA%\Dimly\settings.txt`.
+On Windows, the executable is `target\release\dimly.exe` and settings are stored in
+`%APPDATA%\Dimly\settings.txt`. On Linux, it is `target/release/dimly`; building needs the
+development files of Fontconfig and FreeType (`libfontconfig-dev` and `libfreetype-dev` on Debian
+and Ubuntu).
 
 ## License
 
@@ -114,6 +162,8 @@ MIT, see [LICENSE](LICENSE).
 
 The user interface is built with [Slint](https://slint.dev), used under the Slint Royalty-free License.
 The Material look uses [Google Sans Flex](https://github.com/googlefonts/googlesans-flex), a subset of
-which is embedded under the [SIL Open Font License 1.1](ui/fonts/OFL.txt).
+which is embedded under the [SIL Open Font License 1.1](ui/fonts/OFL.txt). On Linux, the icons are
+[Material Symbols](https://github.com/google/material-design-icons), under the
+[Apache License 2.0](ui/fonts/DimlyIcons-LICENSE.txt).
 
 [![Made with Slint](https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png)](https://slint.dev)
