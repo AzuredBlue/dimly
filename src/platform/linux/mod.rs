@@ -141,6 +141,7 @@ impl Instance {
 
 /// Starts receiving what needs the event loop.
 pub fn listen() {
+    config::add_to_menu();
     let _ = slint::set_xdg_app_id("dimly");
     if let Ok(session) = bus::session() {
         let _ = session.object_server().at(INSTANCE.1, Instance);

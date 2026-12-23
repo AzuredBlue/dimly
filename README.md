@@ -113,17 +113,24 @@ The modifiers are a bit mask: `1` Alt, `2` Control, `4` Shift, `8` the Windows k
 
 ### Install
 
-On Arch Linux and its derivatives, build and install a package from a checkout:
+Dimly is a single executable. Download `dimly-linux-x86_64` from the releases page to where it can
+stay, make it executable and run it. It needs glibc 2.39 or later.
+
+```
+chmod +x dimly-linux-x86_64
+./dimly-linux-x86_64
+```
+
+It adds itself to the application menu, in `~/.local/share/applications/dimly.desktop` and
+`~/.local/share/icons/hicolor/scalable/apps/dimly.svg`. To update, exit Dimly, replace the file and
+run it again. To uninstall, turn off **Start at login**, exit Dimly, and delete the executable, those
+two files and `~/.config/dimly`.
+
+On Arch Linux and its derivatives, you can instead build and install a package from a checkout:
 
 ```
 cd packaging/linux
 makepkg -si
-```
-
-Elsewhere, unpack `dimly-linux-x86_64.tar.gz` from the releases page. It needs glibc 2.39 or later.
-
-```
-sudo tar -xzf dimly-linux-x86_64.tar.gz -C /
 ```
 
 ### Differences from Windows
@@ -136,10 +143,8 @@ sudo tar -xzf dimly-linux-x86_64.tar.gz -C /
   too: turn one of the two off in System Settings → Power Management or in Dimly.
 - **Brightness per app** lists apps by the name of their desktop file. Clicking the desktop or the
   panel does not end an app's level. Before Plasma 6.8, KWin only tells Dimly which app is in front
-  if `dimly.desktop` is installed and its `Exec` is the full path of the program. It never does in a
-  sandbox such as Flatpak's.
+  once Dimly is in the menu, so start it a second time after installing it.
 - Sunrise and sunset use the system's time zone.
-- The flyout and the overlay have square corners and no shadow.
 - Settings are stored in `~/.config/dimly/settings.txt`.
 - At idle, Dimly takes 4 MB of memory for itself, or 6 MB once its windows have been open. With the
   parts of the program and of shared libraries in use, that is 21 and 32 MB (`RssAnon` and `VmRSS` in

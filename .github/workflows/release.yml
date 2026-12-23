@@ -37,15 +37,13 @@ jobs:
       - uses: actions/checkout@v5
       - run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev libfreetype-dev
       - run: cargo build --release --locked
-      - run: |
-          packaging/linux/install.sh root
-          tar -C root --owner=0 --group=0 -czf dimly-linux-x86_64.tar.gz usr
+      - run: mv target/release/dimly dimly-linux-x86_64
       - uses: actions/upload-artifact@v5
         with:
-          name: dimly-linux
-          path: dimly-linux-x86_64.tar.gz
+          name: dimly-linux-x86_64
+          path: dimly-linux-x86_64
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" dimly-linux-x86_64.tar.gz --clobber
+        run: gh release upload "$GITHUB_REF_NAME" dimly-linux-x86_64 --clobber

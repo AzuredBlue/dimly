@@ -1,4 +1,4 @@
-//! Starting at login is an XDG autostart entry.
+//! Starting at login and being in the menu are entries of XDG's formats.
 use std::path::PathBuf;
 
 /// `$name`, or `fallback` in the home folder.
@@ -30,16 +30,49 @@ pub fn set_autostart(on: bool) {
         let _ = std::fs::remove_file(path);
         return;
     }
+    if let Ok(exe) = std::env::current_exe() {
+        let exec = exec(&exe.to_string_lossy());
+        let entry = format!("[Desktop Entry]\nType=Application\nName=Dimly\n{exec}\nIcon=dimly\n");
+        write(path, &entry);
+    }
+}
+
+/// Adds Dimly to the menu unless a package did. The settings window's icon comes from there, and
+/// before Plasma 6.8 also Dimly's access to KWin's window list.
+pub fn add_to_menu() {
+    const ENTRY: &str = "applications/dimly.desktop";
+    let shared = std::env::var_os("XDG_DATA_DIRS").filter(|dirs| !dirs.is_empty());
+    let shared = shared.unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    if std::env::split_paths(&shared).any(|dir| dir.join(ENTRY).exists()) {
+        return;
+    }
     let Ok(exe) = std::env::current_exe() else {
         return;
     };
+    let entry = include_str!("../../../packaging/linux/dimly.desktop")
+        .replace("Exec=/usr/bin/dimly", &exec(&exe.to_string_lossy()));
+    let icon = include_str!("../../../packaging/linux/dimly.svg");
+    let home = base("XDG_DATA_HOME", ".local/share");
+    for (file, content) in [
+        (ENTRY, &*entry),
+        ("icons/hicolor/scalable/apps/dimly.svg", icon),
+    ] {
+        let path = home.join(file);
+        if !std::fs::read(&path).is_ok_and(|old| old == content.as_bytes()) {
+            write(path, content);
+        }
+    }
+}
+
+fn write(path: PathBuf, content: &str) {
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    let _ = std::fs::write(path, entry(&exe.to_string_lossy()));
+    let _ = std::fs::write(path, content);
 }
 
-fn entry(exe: &str) -> String {
+/// The line of an entry that starts `exe`.
+fn exec(exe: &str) -> String {
     // Quoted twice: for Exec, then as a string value of the entry.
     let mut quoted = String::new();
     for c in exe.chars() {
@@ -50,14 +83,14 @@ fn entry(exe: &str) -> String {
             c => quoted.push(c),
         }
     }
-    format!("[Desktop Entry]\nType=Application\nName=Dimly\nExec=\"{quoted}\"\nIcon=dimly\n")
+    format!("Exec=\"{quoted}\"")
 }
 
 #[cfg(test)]
 mod tests {
     #[test]
     fn quoting() {
-        let exec = |exe| super::entry(exe).lines().nth(3).unwrap().to_owned();
+        use super::exec;
         assert_eq!(exec("/usr/bin/dimly"), r#"Exec="/usr/bin/dimly""#);
         assert_eq!(exec("/a b/$c/100%"), r#"Exec="/a b/\\$c/100%%""#);
         assert_eq!(exec(r"/a\b"), r#"Exec="/a\\\\b""#);
