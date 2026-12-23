@@ -17,7 +17,7 @@ use crate::cli::{self, Launch};
 use crate::{App, defer, open_flyout, restyle, with_app};
 use std::cell::Cell;
 use std::ffi::{c_int, c_void};
-use std::ptr::null_mut;
+use std::ptr::{null, null_mut};
 use std::time::Duration;
 use zbus::fdo::{RequestNameFlags, RequestNameReply};
 use zbus::zvariant::OwnedValue;
@@ -66,6 +66,7 @@ pub fn start(launch: &Launch, args: &[String]) -> bool {
     // Otherwise each of Dimly's few, mostly waiting threads gets a heap of its own.
     // SAFETY: there are no other threads yet.
     unsafe { libc::mallopt(libc::M_ARENA_MAX, 1) };
+    quit_on_signals();
     let Ok(session) = bus::session() else {
         return true;
     };
@@ -90,6 +91,36 @@ pub fn start(launch: &Launch, args: &[String]) -> bool {
         std::thread::sleep(Duration::from_millis(100));
     }
     false
+}
+
+/// Has Dimly quit in order when it is told to end, as at logout: KDE keeps the shortcuts of an app
+/// that just disappears. Before other threads, which leave these signals to the one started here.
+fn quit_on_signals() {
+    // SAFETY: these fill the set, which is what the others read.
+    let signals = unsafe {
+        let mut signals = std::mem::zeroed();
+        libc::sigemptyset(&mut signals);
+        for signal in [libc::SIGHUP, libc::SIGINT, libc::SIGTERM] {
+            let mut action: libc::sigaction = std::mem::zeroed();
+            libc::sigaction(signal, null(), &mut action);
+            // As after `nohup`.
+            if action.sa_sigaction != libc::SIG_IGN {
+                libc::sigaddset(&mut signals, signal);
+            }
+        }
+        libc::pthread_sigmask(libc::SIG_BLOCK, &signals, null_mut());
+        signals
+    };
+    std::thread::spawn(move || {
+        // SAFETY: the set is filled.
+        let wait = || unsafe { libc::sigwait(&signals, &mut 0) };
+        wait();
+        // The second one ends Dimly at once.
+        if slint::quit_event_loop().is_ok() {
+            wait();
+        }
+        std::process::exit(1);
+    });
 }
 
 /// What later launches call. It runs on another thread.
