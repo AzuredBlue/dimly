@@ -1,6 +1,6 @@
 //! Brightness per app: the displays of the monitor showing a chosen app, or all of them, are held
 //! at a level while it is in the foreground. The foreground is watched only while there are rules.
-use crate::platform::apps::{in_front, running, watch};
+use crate::platform::apps::{error, in_front, running, watch};
 use crate::ui::{AppRule, SettingsWindow};
 use crate::{App, with_app};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
@@ -82,6 +82,7 @@ pub fn bind(ui: &SettingsWindow) {
         ui.set_app_rules(rules(&a.config.apps));
         ui.set_app_monitor_only(a.config.app_monitor_only);
     });
+    ui.set_app_error(error().unwrap_or_default().into());
     ui.on_app_monitor_only_toggled(|on| {
         with_app(|a| {
             a.rehold(|a| a.config.app_monitor_only = on);

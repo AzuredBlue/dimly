@@ -289,6 +289,11 @@ pub fn corner(anchor: Option<Rect>, work: &Rect) -> (bool, bool) {
     })
 }
 
+/// Brings the settings window to the front.
+pub fn focus(_: &slint::Window) {
+    super::apps::focus();
+}
+
 /// KWin gives new windows the focus.
 pub fn activate(_: &slint::Window) {}
 

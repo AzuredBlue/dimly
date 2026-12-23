@@ -221,6 +221,11 @@ pub fn corner(_: Option<Rect>, _: &Rect) -> (bool, bool) {
     (false, false)
 }
 
+/// Brings the settings window to the front.
+pub fn focus(window: &slint::Window) {
+    window.with_winit_window(|w| w.focus_window());
+}
+
 pub fn activate(window: &slint::Window) {
     if let Some(hwnd) = hwnd(window) {
         let _ = unsafe { SetForegroundWindow(hwnd) };

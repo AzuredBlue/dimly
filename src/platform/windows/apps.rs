@@ -21,6 +21,11 @@ thread_local! {
     static HOOKS: Cell<Option<[HWINEVENTHOOK; 2]>> = const { Cell::new(None) };
 }
 
+/// Why apps cannot have their own brightness: Windows always tells which one is in front.
+pub fn error() -> Option<&'static str> {
+    None
+}
+
 /// Starts or stops reporting the app in front.
 pub fn watch(on: bool) {
     if on && HOOKS.get().is_none() {

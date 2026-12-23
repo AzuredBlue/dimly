@@ -1,4 +1,4 @@
-//! KDE Plasma on Wayland, mostly through D-Bus. TODO(linux) marks what is not there yet.
+//! KDE Plasma on Wayland, mostly through D-Bus.
 pub mod apps;
 mod brightness;
 mod bus;

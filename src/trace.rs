@@ -6,7 +6,7 @@
 //! DIMLY_SETTINGS_PAGE=n opens it on page n; DIMLY_SETTINGS_THEME=dark|light forces its colour scheme;
 //! DIMLY_SETTINGS_CLOSE=1 closes it after the snapshot.
 //! DIMLY_SET=<value> sets the first flyout row at startup.
-//! DIMLY_ICON_SNAPSHOT=<file.bmp> saves the drawn tray icon, with its alpha channel.
+//! DIMLY_ICON_SNAPSHOT=<file.bmp> saves the drawn tray icon, with its alpha channel, on Windows.
 //! DIMLY_SCROLL=<notches> steps every row by that many wheel notches once the first values are read.
 //! DIMLY_OSD_SNAPSHOT=<file.bmp> saves the first OSD frame.
 //! DIMLY_CLOCK=HH:MM gives the schedule a fake clock starting then; DIMLY_CLOCK_SCALE=N runs it
@@ -349,6 +349,7 @@ pub fn shown(start: Instant, ui: Weak<Flyout>) {
 }
 
 /// `pixels` are the icon bitmap's BGRA words.
+#[cfg(windows)]
 pub fn icon(size: i32, pixels: &[u32]) {
     let Ok(path) = std::env::var("DIMLY_ICON_SNAPSHOT") else {
         return;

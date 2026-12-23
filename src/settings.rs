@@ -67,7 +67,7 @@ pub fn show(
 ) {
     if let Some(open) = OPEN.with_borrow(|w| w.as_ref().map(ComponentHandle::clone_strong)) {
         open.window().set_minimized(false);
-        open.window().with_winit_window(|w| w.focus_window());
+        window::focus(open.window());
         return;
     }
     let ui = SettingsWindow::new().unwrap();

@@ -348,6 +348,8 @@ export component SettingsWindow inherits Window {
     callback preset-added(int);
     callback preset-removed(int);
     in property <[AppRule]> app-rules;
+    /// Why they do not work, or empty.
+    in property <string> app-error;
     in-out property <bool> app-monitor-only;
     callback app-monitor-only-toggled(bool);
     /// "Add an app…", then the running apps without a level.
@@ -742,8 +744,8 @@ export component SettingsWindow inherits Window {
                 Setting {
                     icon: "\u{E71D}";
                     title: "Brightness per app";
-                    description: "Set while the app is in front";
-                    Dropdown {
+                    description: root.app-error == "" ? "Set while the app is in front" : root.app-error;
+                    if root.app-error == "": Dropdown {
                         width: 200px;
                         model: root.running-apps;
                         current-index: 0;
