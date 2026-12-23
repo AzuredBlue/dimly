@@ -34,6 +34,45 @@ pub trait Brightness: Send {
     }
 }
 
+pub fn percent(current: u32, max: u32) -> u32 {
+    (current.min(max) * 100 + max / 2) / max.max(1)
+}
+
+pub fn raw(percent: u32, max: u32) -> u32 {
+    (percent.min(100) * max + 50) / 100
+}
+
+/// The input codes in a capabilities string's `vcp(... 60(0F 11 12) ...)`.
+pub fn inputs(capabilities: &str) -> Vec<u32> {
+    let Some(start) = capabilities.to_ascii_lowercase().find("vcp(") else {
+        return Vec::new();
+    };
+    let vcp = &capabilities[start + 4..];
+    let (mut depth, mut token) = (0, 0);
+    for (i, c) in vcp.char_indices() {
+        match c {
+            '(' if depth == 0 && vcp[token..i].trim() == "60" => {
+                let list = vcp[i + 1..].split(')').next().unwrap_or_default();
+                // Some monitors leave out the spaces.
+                let digits: Vec<u8> = list.bytes().filter(u8::is_ascii_hexdigit).collect();
+                return digits
+                    .chunks_exact(2)
+                    .filter_map(|d| u32::from_str_radix(std::str::from_utf8(d).ok()?, 16).ok())
+                    .collect();
+            }
+            '(' => depth += 1,
+            ')' if depth == 0 => break,
+            ')' => {
+                depth -= 1;
+                token = i + 1;
+            }
+            ' ' if depth == 0 => token = i + 1,
+            _ => {}
+        }
+    }
+    Vec::new()
+}
+
 pub struct Display {
     /// Stable across restarts; used as the settings key.
     pub id: String,
@@ -76,6 +115,18 @@ mod tests {
         fn set(&mut self, _: u32) -> Result<()> {
             Ok(())
         }
+    }
+
+    #[test]
+    fn inputs() {
+        let caps = "(prot(monitor)type(lcd)cmds(01 02 03)vcp(02 04 14(05 08 0B) 60( 0F 11 12) 62 D6(01 04))mccs_ver(2.1))";
+        assert_eq!(super::inputs(caps), [0x0F, 0x11, 0x12]);
+        assert_eq!(
+            super::inputs("vcp(10 12 14(05 06)60(0f1b) 160(01))"),
+            [0x0F, 0x1B]
+        );
+        assert_eq!(super::inputs("vcp(10 12 160(01 02))"), [] as [u32; 0]);
+        assert_eq!(super::inputs("type(lcd)"), [] as [u32; 0]);
     }
 
     #[test]

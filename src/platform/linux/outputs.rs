@@ -1,5 +1,6 @@
 //! The outputs KWin shows, and the monitors connected to them.
 use crate::platform::Rect;
+use std::path::PathBuf;
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::wl_output::{self, WlOutput};
 use wayland_client::protocol::wl_registry::{self, WlRegistry};
@@ -43,18 +44,29 @@ impl Output {
             .any(|kind| self.name.starts_with(kind))
     }
 
-    /// The identification of the monitor connected to it.
-    pub fn edid(&self) -> Option<Edid> {
+    /// The kernel's folder about its connector.
+    fn folder(&self) -> Option<PathBuf> {
         let connectors = std::fs::read_dir("/sys/class/drm").ok()?;
-        connectors.flatten().find_map(|connector| {
+        connectors.flatten().map(|c| c.path()).find(|connector| {
             // The connector's name follows the graphics card's, as in card1-DP-1.
-            let file_name = connector.file_name();
-            let (_, name) = file_name.to_str()?.split_once('-')?;
-            if name != self.name {
-                return None;
-            }
-            Edid::parse(&std::fs::read(connector.path().join("edid")).ok()?)
+            let file_name = connector.file_name().and_then(|n| n.to_str());
+            file_name.and_then(|n| n.split_once('-')).map(|n| n.1) == Some(&self.name)
         })
+    }
+
+    /// The EDID of the monitor connected to it.
+    pub fn edid(&self) -> Option<Vec<u8>> {
+        std::fs::read(self.folder()?.join("edid")).ok()
+    }
+
+    /// The number of the I2C bus to the monitor, if the graphics driver tells.
+    pub fn bus(&self) -> Option<i32> {
+        let bus = self.folder()?.join("ddc").read_link().ok()?;
+        bus.file_name()?
+            .to_str()?
+            .strip_prefix("i2c-")?
+            .parse()
+            .ok()
     }
 }
 

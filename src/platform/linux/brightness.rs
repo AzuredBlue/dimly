@@ -1,8 +1,8 @@
 //! Brightness goes through Plasma's power manager, for external monitors too, so that Plasma's own
 //! slider and Dimly's agree.
-use super::bus;
-use super::outputs::{Output, outputs};
-use crate::display::{Brightness, Display, Result};
+use super::outputs::{Edid, Output, outputs};
+use super::{bus, ddc};
+use crate::display::{Brightness, Controls, Display, Result};
 use crate::with_app;
 
 const SERVICE: &str = "org.kde.ScreenBrightness";
@@ -15,6 +15,8 @@ struct Screen {
     path: String,
     /// The raw maximum.
     max: i32,
+    /// An external monitor's other controls.
+    ddc: Option<ddc::Monitor>,
 }
 
 impl Screen {
@@ -37,6 +39,19 @@ impl Brightness for Screen {
         let to = (SERVICE, &*self.path, DISPLAY);
         bus::call(to, "SetBrightness", &(raw, SUPPRESS_INDICATOR))?;
         Ok(())
+    }
+
+    fn has_controls(&self) -> bool {
+        self.ddc.as_ref().is_some_and(ddc::Monitor::answers)
+    }
+
+    fn controls(&mut self) -> Result<Controls> {
+        self.ddc.as_mut().ok_or("not supported")?.controls()
+    }
+
+    fn set_control(&mut self, code: u8, value: u32) -> Result<()> {
+        let ddc = self.ddc.as_ref().ok_or("not supported")?;
+        ddc.set_control(code, value)
     }
 }
 
@@ -77,6 +92,7 @@ pub fn enumerate() -> (Vec<Display>, bool) {
         let mut screen = Screen {
             path: format!("{PATH}/{name}"),
             max: 0,
+            ddc: None,
         };
         let mut read = || {
             screen.max = screen.property("MaxBrightness")?;
@@ -97,11 +113,16 @@ pub fn enumerate() -> (Vec<Display>, bool) {
     let displays = screens
         .into_iter()
         .zip(found)
-        .map(|((screen, (label, _)), monitor)| Display {
-            id: monitor.map_or_else(|| label.clone(), |m| m.id(&monitors)),
-            name: label,
-            monitor: monitor.map(|m| m.connector.clone()).unwrap_or_default(),
-            backend: Box::new(screen),
+        .map(|((mut screen, (label, _)), monitor)| {
+            let connector = monitor.map(|m| m.connector.clone()).unwrap_or_default();
+            let output = outputs.iter().find(|o| o.name == connector);
+            screen.ddc = output.and_then(|o| ddc::Monitor::new(o, &outputs));
+            Display {
+                id: monitor.map_or_else(|| label.clone(), |m| m.id(&monitors)),
+                name: label,
+                monitor: connector,
+                backend: Box::new(screen),
+            }
         })
         .collect();
     (displays, complete)
@@ -120,9 +141,9 @@ struct Monitor {
 
 impl Monitor {
     fn new(output: &Output) -> Self {
-        let (model, name, serial) = output
-            .edid()
-            .map_or_else(Default::default, |e| (e.model, e.name, e.serial));
+        let edid = output.edid().and_then(|bytes| Edid::parse(&bytes));
+        let (model, name, serial) =
+            edid.map_or_else(Default::default, |e| (e.model, e.name, e.serial));
         Self {
             connector: output.name.clone(),
             internal: output.internal(),

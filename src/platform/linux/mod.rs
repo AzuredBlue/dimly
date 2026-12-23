@@ -3,6 +3,7 @@ pub mod apps;
 mod brightness;
 mod bus;
 pub mod config;
+mod ddc;
 pub mod hotkeys;
 pub mod idle;
 mod outputs;
