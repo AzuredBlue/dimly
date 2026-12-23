@@ -1,11 +1,22 @@
-//! Global hotkeys, registered on the hidden window: no hooks and nothing polled at idle.
+//! Global hotkeys.
 use crate::config::{Action, Config, Hotkey};
+use crate::platform;
+use crate::platform::hotkeys::{key_char, numpad_key, punctuation_key, with_held};
 use crate::ui::{SettingsWindow, Shortcut};
 use slint::platform::Key;
 use slint::{ComponentHandle, ModelRc, VecModel};
-use std::cell::{Cell, RefCell};
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use std::cell::RefCell;
+
+/// The MOD_* flags of RegisterHotKey, which settings.txt has on every system.
+pub const MOD_ALT: u32 = 1;
+pub const MOD_CONTROL: u32 = 2;
+pub const MOD_SHIFT: u32 = 4;
+pub const MOD_WIN: u32 = 8;
+/// Windows' virtual-key codes, likewise.
+pub const VK_NUMPAD0: u32 = 0x60;
+pub const VK_DIVIDE: u32 = 0x6F;
+pub const VK_F1: u32 = 0x70;
+pub const VK_F24: u32 = 0x87;
 
 /// The actions on the Hotkeys page, in order, with their icon and title.
 fn actions(config: &Config) -> Vec<(Action, &'static str, String)> {
@@ -29,52 +40,36 @@ const IN_USE: &str = "In use by another app";
 const USED_BY_OTHER: &str = "Used by the other shortcut";
 
 /// The keys, besides letters, digits, punctuation and F1-F24, with their Slint and display names.
-const KEYS: [(Key, VIRTUAL_KEY, &str); 12] = [
-    (Key::UpArrow, VK_UP, "Up"),
-    (Key::DownArrow, VK_DOWN, "Down"),
-    (Key::LeftArrow, VK_LEFT, "Left"),
-    (Key::RightArrow, VK_RIGHT, "Right"),
-    (Key::Home, VK_HOME, "Home"),
-    (Key::End, VK_END, "End"),
-    (Key::PageUp, VK_PRIOR, "PageUp"),
-    (Key::PageDown, VK_NEXT, "PageDown"),
-    (Key::Insert, VK_INSERT, "Insert"),
-    (Key::Delete, VK_DELETE, "Delete"),
-    (Key::Backspace, VK_BACK, "Backspace"),
-    (Key::Space, VK_SPACE, "Space"),
+const KEYS: [(Key, u32, &str); 12] = [
+    (Key::UpArrow, 0x26, "Up"),
+    (Key::DownArrow, 0x28, "Down"),
+    (Key::LeftArrow, 0x25, "Left"),
+    (Key::RightArrow, 0x27, "Right"),
+    (Key::Home, 0x24, "Home"),
+    (Key::End, 0x23, "End"),
+    (Key::PageUp, 0x21, "PageUp"),
+    (Key::PageDown, 0x22, "PageDown"),
+    (Key::Insert, 0x2D, "Insert"),
+    (Key::Delete, 0x2E, "Delete"),
+    (Key::Backspace, 0x08, "Backspace"),
+    (Key::Space, 0x20, "Space"),
 ];
 
 thread_local! {
-    /// The window hotkeys are registered on.
-    static WINDOW: Cell<isize> = const { Cell::new(0) };
     /// The hotkeys that are registered, with their ids.
     static ACTIVE: RefCell<Vec<(i32, Action)>> = const { RefCell::new(Vec::new()) };
     /// The actions the last `register` could not register.
     static FAILED: RefCell<Vec<Action>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Sets the window the hotkeys are registered on.
-pub fn init(hwnd: HWND) {
-    WINDOW.set(hwnd.0 as isize);
-}
-
 /// Replaces the registered hotkeys with `hotkeys`, returning the actions that could not be
 /// registered, such as when another app already owns the combination.
 pub fn register(hotkeys: &[Hotkey]) -> Vec<Action> {
     unregister();
-    let hwnd = HWND(WINDOW.get() as _);
     let mut failed = Vec::new();
     for (i, hotkey) in hotkeys.iter().enumerate() {
         let id = i as i32 + 1;
-        let ok = unsafe {
-            RegisterHotKey(
-                Some(hwnd),
-                id,
-                HOT_KEY_MODIFIERS(hotkey.modifiers),
-                hotkey.vk,
-            )
-        }
-        .is_ok();
+        let ok = platform::hotkeys::register(id, hotkey);
         #[cfg(feature = "trace")]
         crate::trace::log(&format!(
             "hotkey {} {:#x} {:#x} {}",
@@ -96,19 +91,17 @@ pub fn register(hotkeys: &[Hotkey]) -> Vec<Action> {
 pub fn unregister() {
     ACTIVE.with_borrow_mut(|active| {
         for (id, _) in active.drain(..) {
-            unsafe {
-                let _ = UnregisterHotKey(Some(HWND(WINDOW.get() as _)), id);
-            }
+            platform::hotkeys::unregister(id);
         }
     });
 }
 
-/// Runs the hotkey with the given id, as the system reports it in WM_HOTKEY.
-pub fn pressed(id: usize) {
+/// Runs the hotkey registered with the given id.
+pub fn pressed(id: i32) {
     let action = ACTIVE.with_borrow(|active| {
         active
             .iter()
-            .find(|(i, _)| *i == id as i32)
+            .find(|(i, _)| *i == id)
             .map(|&(_, action)| action)
     });
     match action {
@@ -252,51 +245,29 @@ fn refresh(ui: &SettingsWindow, config: &Config, error: Option<(Action, &str)>) 
     ui.set_shortcuts(ModelRc::new(VecModel::from_iter(rows)));
 }
 
-fn held(vk: VIRTUAL_KEY) -> bool {
-    unsafe { GetKeyState(vk.0.into()) < 0 }
-}
-
-/// Adds the modifiers Windows reports as held: Slint takes Ctrl+Alt for AltGr, and drops them,
-/// when the two change the character.
-fn with_held(modifiers: u32) -> u32 {
-    [
-        (VK_CONTROL, MOD_CONTROL),
-        (VK_MENU, MOD_ALT),
-        (VK_SHIFT, MOD_SHIFT),
-        (VK_LWIN, MOD_WIN),
-        (VK_RWIN, MOD_WIN),
-    ]
-    .iter()
-    .filter(|m| held(m.0))
-    .fold(modifiers, |all, m| all | m.1.0)
-}
-
 fn function_key(vk: u32) -> bool {
-    (VK_F1.0.into()..=VK_F24.0.into()).contains(&vk)
+    (VK_F1..=VK_F24).contains(&vk)
 }
 
 /// The virtual-key code for a key's Slint text, if it can be a shortcut.
 fn virtual_key(c: char) -> Option<u32> {
     let f1 = char::from(Key::F1);
     if (f1..=char::from(Key::F24)).contains(&c) {
-        return Some(u32::from(VK_F1.0) + (c as u32 - f1 as u32));
+        return Some(VK_F1 + (c as u32 - f1 as u32));
     }
     if let Some(key) = KEYS.iter().find(|k| char::from(k.0) == c) {
-        return Some(key.1.0.into());
+        return Some(key.1);
     }
     if c.is_control() {
         return None;
     }
-    // The numpad types the same characters as other keys.
-    if let Some(vk) = (VK_NUMPAD0.0..=VK_DIVIDE.0).find(|&vk| held(VIRTUAL_KEY(vk))) {
-        return Some(vk.into());
+    if let Some(vk) = numpad_key() {
+        return Some(vk);
     }
     if c.is_ascii_alphanumeric() {
         return Some(c.to_ascii_uppercase() as u32);
     }
-    // Punctuation, on the current keyboard layout.
-    let scan = unsafe { VkKeyScanW(u16::try_from(c).ok()?) };
-    (scan != -1).then_some(scan as u32 & 0xff)
+    punctuation_key(c)
 }
 
 /// A shortcut as shown, such as "Ctrl + Alt + F12".
@@ -308,18 +279,16 @@ fn label(modifiers: u32, vk: u32) -> String {
         (MOD_WIN, "Win + "),
     ]
     .iter()
-    .filter(|m| modifiers & m.0.0 != 0)
+    .filter(|m| modifiers & m.0 != 0)
     .map(|m| m.1)
     .collect();
     let key = if function_key(vk) {
-        format!("F{}", vk - u32::from(VK_F1.0) + 1)
-    } else if let Some(key) = KEYS.iter().find(|k| u32::from(k.1.0) == vk) {
+        format!("F{}", vk - VK_F1 + 1)
+    } else if let Some(key) = KEYS.iter().find(|k| k.1 == vk) {
         key.2.into()
     } else {
-        // The top bit marks a dead key.
-        let c = unsafe { MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR) } & 0xffff;
-        let numpad = (VK_NUMPAD0.0.into()..=VK_DIVIDE.0.into()).contains(&vk);
-        match char::from_u32(c).filter(|&c| c != '\0') {
+        let numpad = (VK_NUMPAD0..=VK_DIVIDE).contains(&vk);
+        match key_char(vk) {
             Some(c) if numpad => format!("Num {c}"),
             Some(c) => c.into(),
             None => format!("Key {vk:#x}"),

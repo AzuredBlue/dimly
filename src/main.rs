@@ -3,47 +3,29 @@
 mod apps;
 mod cli;
 mod config;
-mod ddc;
 mod display;
 mod flyout;
 mod hotkeys;
-mod hotplug;
 mod idle;
 mod osd;
+mod platform;
 mod schedule;
 mod settings;
 mod solar;
 mod sun;
 #[cfg(feature = "trace")]
 mod trace;
-mod tray;
 mod ui;
-mod wmi;
 mod worker;
 
 use config::{Config, DisplayPrefs};
 use slint::{Model, Timer, TimerMode, VecModel};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::mem::transmute;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-use tray::{Tray, WM_TRAY};
 use ui::{DisplaySettings, MonitorControls, Quick, QuickAction, Row};
-use windows::Win32::Foundation::{
-    ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM,
-};
-use windows::Win32::Graphics::Gdi::PtInRect;
-use windows::Win32::System::LibraryLoader::{
-    GetModuleHandleW, GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
-};
-use windows::Win32::System::Threading::CreateMutexW;
-use windows::Win32::UI::HiDpi::{
-    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
-};
-use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{BOOL, PCSTR, w};
-use worker::{WM_BRIGHTNESS, WM_CONTROLS, Worker};
+use worker::Worker;
 
 /// A tray click pressed this soon after the flyout closed is the click that closed it.
 const REOPEN_GUARD: Duration = Duration::from_millis(300);
@@ -66,17 +48,6 @@ const RETRY_DELAYS: [Duration; 5] = [
 /// Opening the flyout enumerates again for a missing or failing display, unless the last
 /// enumeration started this recently.
 const RETRY_ON_OPEN_AFTER: Duration = Duration::from_secs(5);
-/// Posted by a second instance, which then exits, to open the flyout of the running one.
-const WM_OPEN: u32 = WM_APP + 3;
-/// Posted by the mouse hook with the wheel delta in wparam.
-const WM_WHEEL: u32 = WM_APP + 4;
-/// Trace-only: feeds the mouse hook a cursor outside the tray icon, which no hidden desktop does.
-#[cfg(feature = "trace")]
-const WM_HOOK_TEST: u32 = WM_APP + 5;
-const ID_SETTINGS: usize = 1;
-const ID_EXIT: usize = 2;
-const ID_OFF: usize = 3;
-
 struct Entry {
     /// Tags this entry's worker messages. Never reused, unlike indices, so a message from a
     /// removed display cannot reach the wrong entry.
@@ -91,7 +62,7 @@ struct Entry {
     failed: bool,
     /// Whether it may have contrast, volume and input controls.
     controls: bool,
-    /// The GDI name of the monitor it shows.
+    /// The monitor it shows, as in `Display`.
     monitor: String,
     worker: Worker,
 }
@@ -274,13 +245,7 @@ fn shift(value: u32, offset: i32) -> u32 {
 
 thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
-    // Kept out of APP: shell calls can dispatch incoming sent messages, so it is only borrowed shared.
-    static TRAY: RefCell<Option<Tray>> = const { RefCell::new(None) };
-    static SKIP_CLICK: Cell<bool> = const { Cell::new(false) };
-    static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
     static NEXT_KEY: Cell<usize> = const { Cell::new(0) };
-    /// The wheel hook, and the tray icon rect it was installed for.
-    static HOOK: Cell<Option<(HHOOK, RECT)>> = const { Cell::new(None) };
     static REENUMERATE: Timer = Timer::default();
     static RESTORE: Timer = Timer::default();
     static HUNG_CHECK: Timer = Timer::default();
@@ -291,8 +256,6 @@ thread_local! {
     static COMPLETE: Cell<Option<bool>> = const { Cell::new(None) };
     /// Retries since the last trigger; past the number of delays, they have run out.
     static RETRIES: Cell<usize> = const { Cell::new(0) };
-    #[cfg(feature = "trace")]
-    static CYCLES_LEFT: Cell<u32> = const { Cell::new(0) };
 }
 
 fn with_app<T>(f: impl FnOnce(&mut App) -> T) -> T {
@@ -304,7 +267,7 @@ fn open_flyout() {
         return;
     }
     osd::close();
-    let anchor = TRAY.with_borrow(|t| t.as_ref().and_then(Tray::icon_rect));
+    let anchor = platform::tray::anchor();
     let (rows, presets, step, stuck) = with_app(|a| {
         for e in &a.entries {
             e.worker.refresh();
@@ -350,10 +313,8 @@ fn open_flyout() {
             quick: Box::new(|action| match action {
                 QuickAction::Link => set_linked(!with_app(|a| a.config.linked)),
                 QuickAction::Refresh => {
-                    if let Some(hwnd) = TRAY.with_borrow(|t| t.as_ref().map(Tray::hwnd)) {
-                        reenumerate(hwnd);
-                        with_app(|a| a.show_quick());
-                    }
+                    reenumerate();
+                    with_app(|a| a.show_quick());
                 }
                 QuickAction::Resume => with_app(|a| {
                     a.resume_schedule();
@@ -377,12 +338,8 @@ fn open_flyout() {
     let recent = ENUMERATED_AT
         .get()
         .is_some_and(|t| t.elapsed() < RETRY_ON_OPEN_AFTER);
-    if stuck
-        && COMPLETE.get().is_some()
-        && !recent
-        && let Some(hwnd) = TRAY.with_borrow(|t| t.as_ref().map(Tray::hwnd))
-    {
-        reenumerate(hwnd);
+    if stuck && COMPLETE.get().is_some() && !recent {
+        reenumerate();
     }
 }
 
@@ -536,12 +493,13 @@ fn set_linked(linked: bool) {
     });
     if open {
         flyout::set_panel(-1, MonitorControls::default());
-        flyout::reposition(TRAY.with_borrow(|t| t.as_ref().and_then(Tray::icon_rect)));
+        flyout::reposition(platform::tray::anchor());
     }
     settings::set_linked(linked);
 }
 
-fn on_brightness(hwnd: HWND, key: usize, monitor: isize) {
+/// A display was read or set: its brightness in percent, or `None` if that failed.
+fn on_brightness(key: usize, monitor: Option<u32>) {
     with_app(|a| {
         let Some(i) = a.entries.iter().position(|e| e.key == key) else {
             #[cfg(feature = "trace")]
@@ -549,21 +507,24 @@ fn on_brightness(hwnd: HWND, key: usize, monitor: isize) {
             return;
         };
         #[cfg(feature = "trace")]
-        trace::event(&format!("brightness key {key} {monitor}"));
+        trace::event(&format!(
+            "brightness key {key} {}",
+            monitor.map_or(-1, |v| v as i32)
+        ));
         let prefs = a.prefs(i);
-        let slider = prefs.slider_value(monitor.max(0) as u32);
+        let slider = prefs.slider_value(monitor.unwrap_or(0));
         let sent = a.entries[i].value.map(|v| a.output(i, v));
         let unsent = a.unsent.get(&a.entries[i].id).copied();
         let requested = unsent.map(|v| a.output(i, v));
         let e = &mut a.entries[i];
-        if monitor < 0 {
+        if monitor.is_none() {
             // A display that was answering starts the retries over; one still failing continues them.
             if !std::mem::replace(&mut e.failed, true) {
                 RETRIES.set(0);
             }
-            retry(hwnd);
+            retry();
         } else if let Some(v) = unsent
-            && requested != Some(monitor as u32)
+            && requested != monitor
         {
             // The value set was lost, as when its handle went stale or was replaced by a rebuild:
             // sent again, unless a newer call is still to report.
@@ -574,11 +535,12 @@ fn on_brightness(hwnd: HWND, key: usize, monitor: isize) {
             e.failed = false;
             a.unsent.remove(&e.id);
             // The slider value is kept unless the monitor reports a level it would not produce.
-            if sent != Some(monitor as u32) {
+            if sent != monitor {
                 e.value = Some(slider);
                 a.linked_value = None;
-                let capped = a.idle.dimmed && a.output(i, slider) < monitor as u32;
-                let held = a.held(i).is_some() && a.output(i, slider) != monitor as u32;
+                let level = Some(a.output(i, slider));
+                let capped = a.idle.dimmed && level < monitor;
+                let held = a.held(i).is_some() && level != monitor;
                 if (capped || held) && !a.prefs(i).hidden {
                     a.set(i, slider);
                 }
@@ -600,10 +562,8 @@ fn turn_off_displays() {
     Timer::single_shot(Duration::from_millis(500), || {
         #[cfg(feature = "trace")]
         trace::event("displays off");
-        #[cfg(not(feature = "trace"))]
-        unsafe {
-            let (command, off) = (WPARAM(SC_MONITORPOWER as usize), LPARAM(2));
-            let _ = PostMessageW(Some(HWND_BROADCAST), WM_SYSCOMMAND, command, off);
+        if !cfg!(feature = "trace") {
+            platform::turn_off_displays();
         }
     });
 }
@@ -662,40 +622,24 @@ fn show_osd() {
         (rows, a.config.osd_position)
     });
     if !rows.is_empty() {
-        let anchor = TRAY.with_borrow(|t| t.as_ref().and_then(Tray::icon_rect));
-        osd::show(rows, anchor, position);
+        osd::show(rows, platform::tray::anchor(), position);
     }
 }
 
-/// The displays, and whether they are all there: false when a monitor Windows shows could not be
-/// opened yet, as right after sign-in or a display change.
+/// The displays, and whether they are all there.
 fn enumerate() -> (Vec<display::Display>, bool) {
     #[cfg(feature = "trace")]
     if let Some(fake) = trace::fake_displays() {
         return fake;
     }
-    let (mut displays, ddc_complete, internal) = ddc::enumerate();
-    // WMI only controls built-in panels, and its COM objects keep ~150 KB and seven DLLs loaded.
-    let (mut panels, wmi_complete) = if ddc_complete && internal.is_empty() {
-        (Vec::new(), true)
-    } else {
-        wmi::enumerate()
-    };
-    for (panel, monitor) in panels.iter_mut().zip(&internal) {
-        panel.monitor = monitor.clone();
-    }
-    let complete = ddc_complete
-        && wmi_complete
-        && panels.len() >= internal.len()
-        && !(displays.is_empty() && panels.is_empty());
-    displays.extend(panels);
+    let (mut displays, complete) = platform::enumerate();
     display::unique_ids(&mut displays);
     (displays, complete)
 }
 
 /// One entry per display, with a new worker and key; slider values and holds are kept by id from
 /// `old`.
-fn entries(displays: Vec<display::Display>, hwnd: HWND, old: &[Entry]) -> Vec<Entry> {
+fn entries(displays: Vec<display::Display>, old: &[Entry]) -> Vec<Entry> {
     displays
         .into_iter()
         .map(|d| {
@@ -710,14 +654,20 @@ fn entries(displays: Vec<display::Display>, hwnd: HWND, old: &[Entry]) -> Vec<En
                 monitor: d.monitor,
                 id: d.id,
                 detected: d.name,
-                worker: Worker::spawn(key, d.backend, hwnd),
+                worker: Worker::spawn(key, d.backend),
             }
         })
         .collect()
 }
 
+/// The displays may have changed: enumerates them again once the changes have settled.
+fn display_changed() {
+    RETRIES.set(0);
+    REENUMERATE.with(|t| t.start(TimerMode::SingleShot, REENUMERATE_DELAY, reenumerate));
+}
+
 /// Enumerates on another thread: opening DDC handles can be slow.
-fn reenumerate(hwnd: HWND) {
+fn reenumerate() {
     REENUMERATE.with(Timer::stop);
     let generation = GENERATION.get() + 1;
     GENERATION.set(generation);
@@ -725,23 +675,22 @@ fn reenumerate(hwnd: HWND) {
     COMPLETE.set(None);
     #[cfg(feature = "trace")]
     trace::event(&format!("enumerate {generation}"));
-    let hwnd = hwnd.0 as isize;
     std::thread::spawn(move || {
         let (displays, complete) = enumerate();
         let _ = slint::invoke_from_event_loop(move || {
             if generation == GENERATION.get() {
-                rebuild(displays, complete, HWND(hwnd as _));
+                rebuild(displays, complete);
             }
         });
     });
 }
 
-fn rebuild(displays: Vec<display::Display>, complete: bool, hwnd: HWND) {
+fn rebuild(displays: Vec<display::Display>, complete: bool) {
     COMPLETE.set(Some(complete));
     let (size_changed, panel) = with_app(|a| {
         let old_groups = std::mem::take(&mut a.groups);
         let old = std::mem::take(&mut a.entries);
-        a.entries = entries(displays, hwnd, &old);
+        a.entries = entries(displays, &old);
         a.restore();
         let mut size_changed = false;
         if let Some(rows) = &a.rows {
@@ -784,16 +733,15 @@ fn rebuild(displays: Vec<display::Display>, complete: bool, hwnd: HWND) {
         })
     });
     if size_changed {
-        let anchor = TRAY.with_borrow(|t| t.as_ref().and_then(Tray::icon_rect));
-        flyout::reposition(anchor);
+        flyout::reposition(platform::tray::anchor());
     }
     if !complete {
-        retry(hwnd);
+        retry();
     }
 }
 
 /// Enumerates again after the next delay, unless an enumeration is already due or running.
-fn retry(hwnd: HWND) {
+fn retry() {
     let n = RETRIES.get();
     if gave_up() || COMPLETE.get().is_none() || REENUMERATE.with(Timer::running) {
         return;
@@ -802,7 +750,7 @@ fn retry(hwnd: HWND) {
     if let Some(&delay) = RETRY_DELAYS.get(n) {
         #[cfg(feature = "trace")]
         trace::event(&format!("retry {} in {delay:?}", n + 1));
-        REENUMERATE.with(|t| t.start(TimerMode::SingleShot, delay, move || reenumerate(hwnd)));
+        REENUMERATE.with(|t| t.start(TimerMode::SingleShot, delay, reenumerate));
     } else {
         #[cfg(feature = "trace")]
         trace::event("retries exhausted");
@@ -819,202 +767,6 @@ fn defer(f: impl FnOnce() + Send + 'static) {
     let _ = slint::invoke_from_event_loop(f);
 }
 
-/// Makes the tray menu follow the app theme, through uxtheme's unnamed exports.
-fn theme_menu(hwnd: HWND) {
-    unsafe {
-        let Ok(uxtheme) = LoadLibraryExW(w!("uxtheme.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32)
-        else {
-            return;
-        };
-        let ordinal = |n: usize| GetProcAddress(uxtheme, PCSTR(n as *const u8));
-        let (Some(set_app_mode), Some(allow_window), Some(flush)) =
-            (ordinal(135), ordinal(133), ordinal(136))
-        else {
-            return;
-        };
-        let set_app_mode: extern "system" fn(i32) -> i32 = transmute(set_app_mode);
-        let allow_window: extern "system" fn(HWND, BOOL) -> BOOL = transmute(allow_window);
-        let flush: extern "system" fn() = transmute(flush);
-        set_app_mode(1); // AllowDark: dark only when apps are
-        let _ = allow_window(hwnd, true.into());
-        flush();
-    }
-}
-
-fn show_menu(hwnd: HWND) {
-    unsafe {
-        let Ok(menu) = CreatePopupMenu() else { return };
-        let _ = AppendMenuW(menu, MF_STRING, ID_OFF, w!("Turn off displays"));
-        let _ = AppendMenuW(menu, MF_STRING, ID_SETTINGS, w!("Settings"));
-        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
-        let _ = AppendMenuW(menu, MF_STRING, ID_EXIT, w!("Exit"));
-        let mut pt = POINT::default();
-        let _ = GetCursorPos(&mut pt);
-        let _ = SetForegroundWindow(hwnd);
-        let cmd = TrackPopupMenu(
-            menu,
-            TPM_RETURNCMD | TPM_RIGHTBUTTON,
-            pt.x,
-            pt.y,
-            None,
-            hwnd,
-            None,
-        );
-        let _ = DestroyMenu(menu);
-        // Required after TrackPopupMenu so the menu dismisses properly.
-        let _ = PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0));
-        match cmd.0 as usize {
-            ID_SETTINGS => defer(open_settings),
-            ID_OFF => turn_off_displays(),
-            ID_EXIT => {
-                let _ = slint::quit_event_loop();
-            }
-            _ => {}
-        }
-    }
-}
-
-/// Installs the wheel hook while the cursor is over the tray icon: the shell does not forward
-/// wheel events to tray icons.
-fn ensure_hook() {
-    if HOOK.get().is_some() {
-        return;
-    }
-    // Read once: a slow call inside a low-level hook gets the hook removed by Windows.
-    let Some(rect) = TRAY.with_borrow(|t| t.as_ref().and_then(Tray::icon_rect)) else {
-        return;
-    };
-    if let Ok(hook) = unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook), None, 0) } {
-        HOOK.set(Some((hook, rect)));
-        #[cfg(feature = "trace")]
-        trace::log("hook install");
-    }
-}
-
-fn remove_hook() {
-    if let Some((hook, _)) = HOOK.take() {
-        unsafe {
-            let _ = UnhookWindowsHookEx(hook);
-        }
-        #[cfg(feature = "trace")]
-        trace::log("hook uninstall");
-    }
-}
-
-/// Swallows wheel events over the tray icon and uninstalls itself once the cursor leaves it.
-unsafe extern "system" fn mouse_hook(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
-    if code == HC_ACTION as i32 {
-        let info = unsafe { &*(lp.0 as *const MSLLHOOKSTRUCT) };
-        let over = HOOK
-            .get()
-            .is_some_and(|(_, r)| unsafe { PtInRect(&r, info.pt) }.as_bool());
-        if !over {
-            remove_hook();
-        } else if wp.0 as u32 == WM_MOUSEWHEEL {
-            if let Some(hwnd) = TRAY.with_borrow(|t| t.as_ref().map(Tray::hwnd)) {
-                let delta = (info.mouseData >> 16) as u16;
-                unsafe {
-                    let _ = PostMessageW(Some(hwnd), WM_WHEEL, WPARAM(delta as usize), LPARAM(0));
-                }
-            }
-            return LRESULT(1);
-        }
-    }
-    unsafe { CallNextHookEx(None, code, wp, lp) }
-}
-
-extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
-    match msg {
-        WM_TRAY => match lp.0 as u32 {
-            // The second press of a double-click arrives as WM_LBUTTONDBLCLK.
-            WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
-                let recent = with_app(|a| a.closed_at.is_some_and(|t| t.elapsed() < REOPEN_GUARD));
-                SKIP_CLICK.set(recent || flyout::is_open());
-            }
-            WM_LBUTTONUP if !SKIP_CLICK.replace(false) => {
-                // The shell lets us take the foreground only while handling its click; this
-                // is what later allows the flyout to be activated.
-                let _ = unsafe { SetForegroundWindow(hwnd) };
-                defer(open_flyout);
-            }
-            WM_RBUTTONUP => show_menu(hwnd),
-            WM_MOUSEMOVE => ensure_hook(),
-            _ => {}
-        },
-        WM_INPUT => {
-            if with_app(|a| a.idle.dimmed) {
-                with_app(App::reset_idle);
-            }
-            return unsafe { DefWindowProcW(hwnd, msg, wp, lp) };
-        }
-        WM_BRIGHTNESS => on_brightness(hwnd, wp.0, lp.0),
-        WM_CONTROLS => {
-            let key = wp.0;
-            defer(move || on_controls(key));
-        }
-        WM_OPEN => defer(open_flyout),
-        WM_WHEEL => scroll(wp.0 as u16 as i16 as i32 / WHEEL_DELTA as i32),
-        // Both deferred: they can arrive while the app is borrowed.
-        WM_COPYDATA => {
-            if let Some(command) = unsafe { cli::receive(lp) } {
-                defer(move || with_app(|a| a.command(command)));
-            }
-            return LRESULT(1);
-        }
-        WM_HOTKEY => {
-            let id = wp.0;
-            defer(move || hotkeys::pressed(id));
-        }
-        #[cfg(feature = "trace")]
-        WM_HOOK_TEST => {
-            let info = MSLLHOOKSTRUCT {
-                pt: POINT { x: -1, y: -1 },
-                mouseData: 0,
-                flags: 0,
-                time: 0,
-                dwExtraInfo: 0,
-            };
-            let lp = LPARAM((&raw const info) as isize);
-            unsafe { mouse_hook(HC_ACTION as i32, WPARAM(WM_MOUSEMOVE as usize), lp) };
-        }
-        WM_DISPLAYCHANGE | WM_DEVICECHANGE | WM_POWERBROADCAST if hotplug::changed(msg, wp, lp) => {
-            #[cfg(feature = "trace")]
-            trace::event(&format!("display change {msg:#x}"));
-            RETRIES.set(0);
-            let reenumerate = move || reenumerate(hwnd);
-            REENUMERATE.with(|t| t.start(TimerMode::SingleShot, REENUMERATE_DELAY, reenumerate));
-        }
-        // Deferred: it can arrive while the app is borrowed.
-        WM_TIMECHANGE => defer(|| with_app(App::reschedule)),
-        WM_DWMCOLORIZATIONCOLORCHANGED => defer(restyle),
-        WM_SETTINGCHANGE if tray::is_theme_change(lp) => {
-            defer(restyle);
-            theme_menu(hwnd);
-            TRAY.with_borrow(|t| t.iter().for_each(Tray::refresh));
-        }
-        #[cfg(feature = "trace")]
-        WM_TIMER => {
-            let left = CYCLES_LEFT.get();
-            CYCLES_LEFT.set(left.saturating_sub(1));
-            if left == 0 {
-                let _ = unsafe { KillTimer(Some(hwnd), 1) };
-            } else {
-                defer(open_flyout);
-            }
-        }
-        WM_DPICHANGED => TRAY.with_borrow(|t| t.iter().for_each(Tray::refresh)),
-        // Also sent when the primary display's DPI changes, while the icon still exists.
-        m if m == TASKBAR_CREATED.get() => TRAY.with_borrow(|t| {
-            t.iter().for_each(|t| {
-                t.refresh();
-                t.add();
-            })
-        }),
-        _ => return unsafe { DefWindowProcW(hwnd, msg, wp, lp) },
-    }
-    LRESULT(0)
-}
-
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let launch = cli::parse(&args);
@@ -1024,158 +776,100 @@ fn main() {
     if let cli::Launch::Invalid = launch {
         std::process::exit(1);
     }
-    unsafe {
-        // Trace builds use their own name so tests can run next to the user's copy.
-        let name = if cfg!(feature = "trace") {
-            w!("Local\\Dimly-trace")
-        } else {
-            w!("Local\\Dimly")
-        };
-        let _instance = CreateMutexW(None, false, name);
-        if GetLastError() == ERROR_ALREADY_EXISTS {
-            if let Ok(running) = FindWindowW(w!("Dimly"), w!("Dimly")) {
-                if let cli::Launch::Command(_) = launch {
-                    // The running instance makes the change and does not open the flyout.
-                    cli::send(running, &args);
-                } else {
-                    let mut pid = 0;
-                    GetWindowThreadProcessId(running, Some(&mut pid));
-                    let _ = AllowSetForegroundWindow(pid);
-                    let _ = PostMessageW(Some(running), WM_OPEN, WPARAM(0), LPARAM(0));
-                }
-            }
-            return;
-        }
-        let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        ui::disable_input_methods();
-        TASKBAR_CREATED.set(RegisterWindowMessageW(w!("TaskbarCreated")));
-        let instance = GetModuleHandleW(None).unwrap();
-        let class = WNDCLASSW {
-            lpfnWndProc: Some(wndproc),
-            hInstance: instance.into(),
-            lpszClassName: w!("Dimly"),
-            ..Default::default()
-        };
-        RegisterClassW(&class);
-        // Hidden top-level window rather than HWND_MESSAGE: it must receive broadcasts like TaskbarCreated.
-        let hwnd = CreateWindowExW(
-            WS_EX_TOOLWINDOW,
-            w!("Dimly"),
-            w!("Dimly"),
-            WS_POPUP,
-            0,
-            0,
-            0,
-            0,
-            None,
-            None,
-            Some(instance.into()),
-            None,
-        )
-        .unwrap();
-        theme_menu(hwnd);
-        hotplug::register(hwnd);
-
-        ENUMERATED_AT.set(Some(Instant::now()));
-        let (displays, complete) = enumerate();
-        COMPLETE.set(Some(complete));
-        let entries = entries(displays, hwnd, &[]);
-        let config = Config::load();
-        ui::set_material(config.material);
-        hotkeys::init(hwnd);
-        hotkeys::register(&config.hotkeys);
-        TRAY.set(Some(Tray::new(hwnd)));
-        APP.set(Some(App {
-            entries,
-            unsent: HashMap::new(),
-            config,
-            linked_value: None,
-            rows: None,
-            groups: Vec::new(),
-            panel: None,
-            app_hold: None,
-            closed_at: None,
-            schedule: Default::default(),
-            idle: Default::default(),
-            pending: None,
-        }));
-        if let cli::Launch::Command(command) = launch {
-            with_app(|a| a.command(command));
-        }
-        #[cfg(feature = "trace")]
-        if let Some(v) = std::env::var("DIMLY_SET").ok().and_then(|v| v.parse().ok()) {
-            with_app(|a| {
-                let groups = a.groups();
-                a.set_group(&groups[0], v);
-            });
-        }
-        #[cfg(feature = "trace")]
-        if trace::cycles() > 0 {
-            CYCLES_LEFT.set(trace::cycles());
-            SetTimer(
-                Some(hwnd),
-                1,
-                trace::cycle_interval().as_millis() as u32,
-                None,
-            );
-        }
-
-        // Slint's loop also dispatches the tray window's messages, and idles without polling.
-        ui::init();
-        with_app(App::reset_idle);
-
-        with_app(App::resync);
-        with_app(App::watch_apps);
-        #[cfg(feature = "trace")]
-        if let Some((exe, ms)) = std::env::var("DIMLY_FRONT").ok().and_then(|v| {
-            let (exe, ms) = v.split_once('=')?;
-            Some((exe.to_owned(), ms.parse::<u64>().ok()?))
-        }) {
-            let front = Some((exe, "fake0".to_owned()));
-            let again = front.clone();
-            Timer::single_shot(Duration::from_millis(300), move || {
-                with_app(|a| a.app_in_front(front))
-            });
-            // A change by the user, then the same app in front again, which keeps the change.
-            Timer::single_shot(Duration::from_millis(300 + ms / 2), move || {
-                adjust_all(5);
-                defer(move || with_app(|a| a.app_in_front(again)));
-            });
-            Timer::single_shot(Duration::from_millis(300 + ms), || {
-                with_app(|a| a.app_in_front(None))
-            });
-        }
-        #[cfg(feature = "trace")]
-        trace::event(&format!("startup complete={complete}"));
-        if !complete {
-            retry(hwnd);
-        }
-        #[cfg(feature = "trace")]
-        trace::hooks(hwnd);
-        #[cfg(feature = "trace")]
-        if let Some(notches) = trace::scroll() {
-            // Runs once the first reads have reported, so every shown row is ready.
-            slint::Timer::single_shot(Duration::from_millis(500), move || scroll(notches));
-        }
-        #[cfg(feature = "trace")]
-        if std::env::var_os("DIMLY_SETTINGS_SNAPSHOT").is_some() {
-            defer(open_settings);
-        }
-        ui::trim_soon();
-        slint::run_event_loop_until_quit().unwrap();
-        with_app(|a| {
-            if a.idle.dimmed {
-                a.reset_idle();
-                let until = Instant::now() + Duration::from_secs(1);
-                while Instant::now() < until
-                    && a.entries.iter().any(|e| e.worker.busy_for().is_some())
-                {
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-            }
-        });
-        hotkeys::unregister();
-        drop(TRAY.take());
-        APP.set(None);
+    if !platform::start(&launch, &args) {
+        return;
     }
+    // Before the first worker, whose replies come through the event loop.
+    ui::init();
+
+    ENUMERATED_AT.set(Some(Instant::now()));
+    let (displays, complete) = enumerate();
+    COMPLETE.set(Some(complete));
+    let entries = entries(displays, &[]);
+    let config = Config::load();
+    ui::set_material(config.material);
+    hotkeys::register(&config.hotkeys);
+    platform::tray::show();
+    APP.set(Some(App {
+        entries,
+        unsent: HashMap::new(),
+        config,
+        linked_value: None,
+        rows: None,
+        groups: Vec::new(),
+        panel: None,
+        app_hold: None,
+        closed_at: None,
+        schedule: Default::default(),
+        idle: Default::default(),
+        pending: None,
+    }));
+    platform::listen();
+    if let cli::Launch::Command(command) = launch {
+        with_app(|a| a.command(command));
+    }
+    #[cfg(feature = "trace")]
+    if let Some(v) = std::env::var("DIMLY_SET").ok().and_then(|v| v.parse().ok()) {
+        with_app(|a| {
+            let groups = a.groups();
+            a.set_group(&groups[0], v);
+        });
+    }
+    #[cfg(feature = "trace")]
+    trace::cycle(trace::cycles());
+
+    with_app(App::reset_idle);
+
+    with_app(App::resync);
+    with_app(App::watch_apps);
+    #[cfg(feature = "trace")]
+    if let Some((exe, ms)) = std::env::var("DIMLY_FRONT").ok().and_then(|v| {
+        let (exe, ms) = v.split_once('=')?;
+        Some((exe.to_owned(), ms.parse::<u64>().ok()?))
+    }) {
+        let front = Some((exe, "fake0".to_owned()));
+        let again = front.clone();
+        Timer::single_shot(Duration::from_millis(300), move || {
+            with_app(|a| a.app_in_front(front))
+        });
+        // A change by the user, then the same app in front again, which keeps the change.
+        Timer::single_shot(Duration::from_millis(300 + ms / 2), move || {
+            adjust_all(5);
+            defer(move || with_app(|a| a.app_in_front(again)));
+        });
+        Timer::single_shot(Duration::from_millis(300 + ms), || {
+            with_app(|a| a.app_in_front(None))
+        });
+    }
+    #[cfg(feature = "trace")]
+    trace::event(&format!("startup complete={complete}"));
+    if !complete {
+        retry();
+    }
+    #[cfg(feature = "trace")]
+    trace::hooks();
+    #[cfg(feature = "trace")]
+    if let Some(notches) = trace::scroll() {
+        // Runs once the first reads have reported, so every shown row is ready.
+        slint::Timer::single_shot(Duration::from_millis(500), move || scroll(notches));
+    }
+    #[cfg(feature = "trace")]
+    if std::env::var_os("DIMLY_SETTINGS_SNAPSHOT").is_some() {
+        defer(open_settings);
+    }
+    ui::trim_soon();
+    slint::run_event_loop_until_quit().unwrap();
+    with_app(|a| {
+        if a.idle.dimmed {
+            a.reset_idle();
+            let until = Instant::now() + Duration::from_secs(1);
+            while Instant::now() < until && a.entries.iter().any(|e| e.worker.busy_for().is_some())
+            {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+    });
+    hotkeys::unregister();
+    platform::tray::remove();
+    APP.set(None);
 }

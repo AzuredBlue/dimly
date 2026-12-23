@@ -1,4 +1,5 @@
-//! Measurement hooks, only built with `--features trace`. Output goes to %TEMP%\\dimly-trace.log.
+//! Measurement hooks, only built with `--features trace`. Output goes to dimly-trace.log in the
+//! temporary folder.
 //! DIMLY_CYCLES=N opens and closes the flyout N times after startup.
 //! DIMLY_SNAPSHOT=<file.bmp> saves the first flyout frame, rendered off-screen.
 //! DIMLY_SETTINGS_SNAPSHOT=<file.bmp> opens the settings window at startup and saves its first frame.
@@ -16,7 +17,7 @@
 //! DIMLY_INPUT=<n> then picks its nth input.
 //! DIMLY_FRONT=<exe>=<ms> brings that app to the front on the first fake display after startup,
 //! steps every row by 5 halfway, brings it to the front again, and takes it away after ms.
-use crate::display::{Brightness, Controls, Display};
+use crate::display::{Brightness, Controls, Display, Result};
 use crate::flyout;
 use crate::ui::{Flyout, Osd};
 use slint::winit_030::WinitWindowAccessor;
@@ -25,8 +26,6 @@ use std::io::Write;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
-use windows::Win32::Foundation::{E_FAIL, HWND, LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_TIMECHANGE};
 
 const CYCLE_INTERVAL: Duration = Duration::from_millis(1000);
 const CYCLE_OPEN: Duration = Duration::from_millis(300);
@@ -90,7 +89,7 @@ struct Fake {
 }
 
 impl Fake {
-    fn wait(&mut self) -> windows::core::Result<()> {
+    fn wait(&mut self) -> Result<()> {
         std::thread::sleep(self.latency);
         let answered = std::mem::replace(&mut self.answered, true);
         if self.hang && answered {
@@ -103,19 +102,19 @@ impl Fake {
         }
         if self.dead || (self.stale && answered) {
             log(&format!("fake {} failed", self.index));
-            return Err(E_FAIL.into());
+            return Err("fake failure".into());
         }
         Ok(())
     }
 }
 
 impl Brightness for Fake {
-    fn get(&mut self) -> windows::core::Result<u32> {
+    fn get(&mut self) -> Result<u32> {
         self.wait()?;
         Ok(FAKE_VALUES.lock().unwrap()[self.index])
     }
 
-    fn set(&mut self, percent: u32) -> windows::core::Result<()> {
+    fn set(&mut self, percent: u32) -> Result<()> {
         self.wait()?;
         FAKE_VALUES.lock().unwrap()[self.index] = percent;
         let at = clock().map_or(String::new(), |t| {
@@ -131,7 +130,7 @@ impl Brightness for Fake {
     }
 
     /// The first fake display has every control, the others contrast only.
-    fn controls(&mut self) -> windows::core::Result<Controls> {
+    fn controls(&mut self) -> Result<Controls> {
         self.wait()?;
         let first = self.index == 0;
         Ok(Controls {
@@ -146,7 +145,7 @@ impl Brightness for Fake {
         })
     }
 
-    fn set_control(&mut self, code: u8, value: u32) -> windows::core::Result<()> {
+    fn set_control(&mut self, code: u8, value: u32) -> Result<()> {
         self.wait()?;
         log(&format!("fake {} control {code:#04x} {value}", self.index));
         Ok(())
@@ -179,9 +178,7 @@ pub fn clock() -> Option<i64> {
     let start = (*START.get_or_init(|| {
         let time = parse_time(&std::env::var("DIMLY_CLOCK").ok()?)?;
         // Keep the current season and time zone for solar events.
-        let today = crate::schedule::wall_time(unsafe {
-            windows::Win32::System::SystemInformation::GetLocalTime()
-        }) / 86_400_000;
+        let today = crate::platform::time::now().div_euclid(86_400_000);
         CLOCK_BASE.store(today * 86_400_000 + time, Ordering::Relaxed);
         Some(Instant::now())
     }))?;
@@ -197,7 +194,7 @@ pub fn clock_scale() -> i64 {
 }
 
 /// Runs DIMLY_MANUAL and DIMLY_JUMP at their fake times.
-pub fn hooks(hwnd: HWND) {
+pub fn hooks() {
     let at = |name| {
         let var = std::env::var(name).ok()?;
         let (time, arg) = var.split_once('=')?;
@@ -221,13 +218,11 @@ pub fn hooks(hwnd: HWND) {
     if let Some((wait, to)) = at("DIMLY_JUMP")
         && let Some(to) = parse_time(&to)
     {
-        let hwnd = hwnd.0 as isize;
         Timer::single_shot(wait, move || {
             log("clock jump");
             let now = clock().unwrap_or(0);
             CLOCK_BASE.fetch_add(to - now % 86_400_000, Ordering::Relaxed);
-            let hwnd = Some(HWND(hwnd as _));
-            let _ = unsafe { PostMessageW(hwnd, WM_TIMECHANGE, WPARAM(0), LPARAM(0)) };
+            crate::with_app(crate::App::reschedule);
         });
     }
 }
@@ -262,8 +257,14 @@ pub fn cycles() -> u32 {
         .unwrap_or(0)
 }
 
-pub fn cycle_interval() -> Duration {
-    CYCLE_INTERVAL
+/// Opens the flyout `left` more times.
+pub fn cycle(left: u32) {
+    if left > 0 {
+        Timer::single_shot(CYCLE_INTERVAL, move || {
+            crate::defer(crate::open_flyout);
+            cycle(left - 1);
+        });
+    }
 }
 
 /// Called on the first resize; the timer runs once the window is visible with its first frame.

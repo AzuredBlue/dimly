@@ -5,7 +5,7 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::core::{BOOL, Error, Result};
 
-use crate::display::{Brightness, Controls, Display, VCP_CONTRAST, VCP_INPUT, VCP_VOLUME};
+use crate::display::{self, Brightness, Controls, Display, VCP_CONTRAST, VCP_INPUT, VCP_VOLUME};
 
 const VCP_BRIGHTNESS: u8 = 0x10;
 
@@ -65,24 +65,24 @@ fn raw(percent: u32, max: u32) -> u32 {
 }
 
 impl Brightness for Monitor {
-    fn get(&mut self) -> Result<u32> {
+    fn get(&mut self) -> display::Result<u32> {
         let (current, max) = self.read()?;
         Ok(percent(current, max))
     }
 
-    fn set(&mut self, percent: u32) -> Result<()> {
+    fn set(&mut self, percent: u32) -> display::Result<()> {
         let max = match self.max {
             Some(max) => max,
             None => self.read()?.1,
         };
-        self.write(VCP_BRIGHTNESS, raw(percent, max))
+        Ok(self.write(VCP_BRIGHTNESS, raw(percent, max))?)
     }
 
     fn has_controls(&self) -> bool {
         true
     }
 
-    fn controls(&mut self) -> Result<Controls> {
+    fn controls(&mut self) -> display::Result<Controls> {
         let handle = self.handle;
         let inputs = self
             .inputs
@@ -101,13 +101,13 @@ impl Brightness for Monitor {
         })
     }
 
-    fn set_control(&mut self, code: u8, value: u32) -> Result<()> {
+    fn set_control(&mut self, code: u8, value: u32) -> display::Result<()> {
         let raw = match code {
             VCP_CONTRAST => raw(value, self.control_max[0]),
             VCP_VOLUME => raw(value, self.control_max[1]),
             _ => value,
         };
-        self.write(code, raw)
+        Ok(self.write(code, raw)?)
     }
 }
 

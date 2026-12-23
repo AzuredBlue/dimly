@@ -1,4 +1,5 @@
-use std::cell::Cell;
+use crate::platform::Rect;
+use std::cell::{Cell, RefCell};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{CreateBitmap, DeleteObject};
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
@@ -13,6 +14,25 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{PCWSTR, w};
 
 pub const WM_TRAY: u32 = WM_APP + 1;
+
+thread_local! {
+    // Kept out of APP: shell calls can dispatch incoming sent messages, so it is only borrowed shared.
+    pub static TRAY: RefCell<Option<Tray>> = const { RefCell::new(None) };
+}
+
+pub fn show() {
+    TRAY.set(Some(Tray::new(super::WINDOW.get())));
+}
+
+pub fn remove() {
+    drop(TRAY.take());
+}
+
+/// Where the tray icon is, which popups open near.
+pub fn anchor() -> Option<Rect> {
+    let r = TRAY.with_borrow(|t| t.as_ref().and_then(Tray::icon_rect))?;
+    Some(super::window::rect(r))
+}
 
 pub struct Tray {
     nid: NOTIFYICONDATAW,

@@ -18,7 +18,7 @@ use windows::Win32::System::Wmi::{
 };
 use windows::core::{BSTR, Error, PCWSTR, Result, w};
 
-use crate::display::{Brightness, Display};
+use crate::display::{self, Brightness, Display};
 
 struct Panel {
     brightness_path: String,
@@ -26,12 +26,12 @@ struct Panel {
 }
 
 impl Brightness for Panel {
-    fn get(&mut self) -> Result<u32> {
+    fn get(&mut self) -> display::Result<u32> {
         let instance = object(&services()?, &BSTR::from(&self.brightness_path))?;
-        property(&instance, w!("CurrentBrightness"), integer)
+        Ok(property(&instance, w!("CurrentBrightness"), integer)?)
     }
 
-    fn set(&mut self, percent: u32) -> Result<()> {
+    fn set(&mut self, percent: u32) -> display::Result<()> {
         let services = services()?;
         let class = object(&services, &BSTR::from("WmiMonitorBrightnessMethods"))?;
         let mut signature = None;
@@ -42,7 +42,9 @@ impl Brightness for Panel {
                 &mut signature,
                 std::ptr::null_mut(),
             )?;
-            let arguments = signature.ok_or(E_UNEXPECTED)?.SpawnInstance(0)?;
+            let arguments = signature
+                .ok_or(Error::from(E_UNEXPECTED))?
+                .SpawnInstance(0)?;
             put(&arguments, w!("Timeout"), VT_I4, 0)?;
             put(&arguments, w!("Brightness"), VT_UI1, percent.min(100) as u8)?;
             services.ExecMethod(
@@ -53,8 +55,9 @@ impl Brightness for Panel {
                 &arguments,
                 None,
                 None,
-            )
+            )?;
         }
+        Ok(())
     }
 }
 

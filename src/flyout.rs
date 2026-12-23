@@ -1,14 +1,12 @@
 use crate::display::Controls;
+use crate::platform::Rect;
+use crate::platform::window::{self, Popup};
 use crate::ui::{Flyout, MonitorControls, Quick, QuickAction, Row, Style};
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use slint::{ComponentHandle, ModelRc, PhysicalPosition, VecModel};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
-use windows::Win32::Foundation::RECT;
-use windows::Win32::UI::WindowsAndMessaging::{
-    SWP_NOACTIVATE, SWP_NOZORDER, SetForegroundWindow, SetWindowPos,
-};
 
 /// Logical pixels between the flyout and the work area edges.
 const MARGIN: f32 = 12.0;
@@ -29,7 +27,8 @@ pub struct Callbacks {
 struct OpenFlyout {
     ui: Flyout,
     callbacks: Rc<Callbacks>,
-    anchor: Option<RECT>,
+    anchor: Option<Rect>,
+    popup: Rc<Popup>,
 }
 
 thread_local! {
@@ -51,7 +50,7 @@ pub fn show(
     rows: Rc<VecModel<Row>>,
     presets: &[u32],
     step: i32,
-    anchor: Option<RECT>,
+    anchor: Option<Rect>,
     callbacks: Callbacks,
 ) {
     if is_open() {
@@ -85,11 +84,12 @@ pub fn show(
     });
     let c = callbacks.clone();
     ui.on_quick_action(move |action| (c.quick)(action));
-    // Shown in place: Windows' own open transition (a short fade and zoom) is the animation.
-    ui.window().set_position(position(&ui, anchor));
+    let popup = Rc::new(Popup::place(&ui, position(&ui, anchor)));
+    let p = popup.clone();
     let weak = ui.as_weak();
     let mut created = false;
-    ui.window().on_winit_window_event(move |_, ev| {
+    ui.window().on_winit_window_event(move |window, ev| {
+        p.on_event(window, ev);
         match ev {
             // The first resize happens while the window is being created; the timer runs once
             // creation is done and the window is visible with its first frame.
@@ -99,7 +99,7 @@ pub fn show(
                 crate::trace::shown(start, weak.clone());
                 slint::Timer::single_shot(Duration::ZERO, move || {
                     if let Some(ui) = weak.upgrade() {
-                        activate(&ui);
+                        window::activate(ui.window());
                     }
                 });
             }
@@ -121,10 +121,11 @@ pub fn show(
         ui,
         callbacks,
         anchor,
+        popup,
     }));
 }
 
-pub fn reposition(anchor: Option<RECT>) {
+pub fn reposition(anchor: Option<Rect>) {
     OPEN.with_borrow_mut(|open| {
         if let Some(flyout) = open {
             flyout.anchor = anchor;
@@ -152,19 +153,9 @@ pub fn set_panel(row: i32, panel: MonitorControls) {
 
 /// Sizes the flyout for its content and places it in the corner of the work area.
 fn fit(f: &OpenFlyout) {
-    let Some(hwnd) = crate::ui::hwnd(f.ui.window()) else {
-        return;
-    };
     let at = position(&f.ui, f.anchor);
-    let scale = f.ui.window().scale_factor();
-    let size = |l: f32| (l * scale).round() as i32;
-    let (w, h) = (
-        size(f.ui.get_flyout_width()),
-        size(f.ui.get_flyout_height()),
-    );
-    // One call, so it is never shown at its new size in its old place.
-    let flags = SWP_NOZORDER | SWP_NOACTIVATE;
-    let _ = unsafe { SetWindowPos(hwnd, None, at.x, at.y, w, h, flags) };
+    let (w, h) = (f.ui.get_flyout_width(), f.ui.get_flyout_height());
+    f.popup.resize(f.ui.window(), at, w, h);
 }
 
 /// The panel while the monitor is read.
@@ -206,9 +197,16 @@ fn input_name(code: u32) -> String {
 }
 
 pub fn close() {
-    let Some(OpenFlyout { ui, callbacks, .. }) = OPEN.take() else {
+    let Some(OpenFlyout {
+        ui,
+        callbacks,
+        popup,
+        ..
+    }) = OPEN.take()
+    else {
         return;
     };
+    popup.stop();
     let _ = ui.hide();
     (callbacks.closed)();
     crate::ui::trim_soon();
@@ -224,16 +222,10 @@ fn keep_open() -> bool {
     false
 }
 
-fn activate(ui: &Flyout) {
-    if let Some(hwnd) = crate::ui::hwnd(ui.window()) {
-        let _ = unsafe { SetForegroundWindow(hwnd) };
-    }
-}
-
 /// Bottom-right corner of the work area of the monitor holding the tray icon. Computed before
 /// the window exists so it is created in place instead of moving after it becomes visible.
-fn position(ui: &Flyout, anchor: Option<RECT>) -> PhysicalPosition {
-    let (work, scale) = crate::ui::work_area(anchor);
+fn position(ui: &Flyout, anchor: Option<Rect>) -> PhysicalPosition {
+    let (work, scale) = window::work_area(anchor);
     let width = ui.get_flyout_width() * scale;
     let height = ui.get_flyout_height() * scale;
     let margin = MARGIN * scale;

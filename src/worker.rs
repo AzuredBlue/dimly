@@ -1,13 +1,6 @@
-use crate::display::{Brightness, Controls};
+use crate::display::{Brightness, Controls, Result};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
-
-/// Posted to the notify window: wparam = the worker's key, lparam = percent, or -1 on failure.
-pub const WM_BRIGHTNESS: u32 = WM_APP + 2;
-/// Posted to the notify window when `controls` has a reply: wparam = the worker's key.
-pub const WM_CONTROLS: u32 = WM_APP + 6;
 
 const ATTEMPTS: u32 = 3;
 const RETRY_DELAY: Duration = Duration::from_millis(50);
@@ -32,7 +25,7 @@ pub struct Worker {
 }
 
 impl Worker {
-    pub fn spawn(id: usize, mut backend: Box<dyn Brightness>, notify: HWND) -> Self {
+    pub fn spawn(id: usize, mut backend: Box<dyn Brightness>) -> Self {
         let shared: Shared = Arc::default();
         *shared.0.lock().unwrap() = Pending {
             refresh: true,
@@ -40,7 +33,6 @@ impl Worker {
             ..Default::default()
         };
         let s = shared.clone();
-        let notify = notify.0 as isize;
         std::thread::spawn(move || {
             while let Some(job) = next(&s) {
                 let set = match job {
@@ -52,7 +44,7 @@ impl Worker {
                     Job::Controls => {
                         let controls = backend.controls().unwrap_or_default();
                         s.0.lock().unwrap().controls = Some(controls);
-                        post(notify, WM_CONTROLS, id, 0);
+                        crate::defer(move || crate::on_controls(id));
                         continue;
                     }
                 };
@@ -66,7 +58,8 @@ impl Worker {
                 if p.set.is_some() {
                     continue;
                 }
-                post(notify, WM_BRIGHTNESS, id, result.map_or(-1, |v| v as isize));
+                let level = result.ok();
+                crate::defer(move || crate::on_brightness(id, level));
             }
         });
         Self { shared }
@@ -156,11 +149,7 @@ fn next(s: &Shared) -> Option<Job> {
     Some(Job::Controls)
 }
 
-fn post(notify: isize, msg: u32, id: usize, value: isize) {
-    let _ = unsafe { PostMessageW(Some(HWND(notify as _)), msg, WPARAM(id), LPARAM(value)) };
-}
-
-fn retry<T>(mut f: impl FnMut() -> windows::core::Result<T>) -> windows::core::Result<T> {
+fn retry<T>(mut f: impl FnMut() -> Result<T>) -> Result<T> {
     let mut result = f();
     for _ in 1..ATTEMPTS {
         if result.is_ok() {

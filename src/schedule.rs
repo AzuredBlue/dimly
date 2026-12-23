@@ -6,9 +6,6 @@ use crate::{App, shift, with_app};
 use slint::{ModelRc, SharedString, Timer, TimerMode, VecModel};
 use std::rc::Rc;
 use std::time::Duration;
-use windows::Win32::Foundation::FILETIME;
-use windows::Win32::System::SystemInformation::GetLocalTime;
-use windows::Win32::System::Time::SystemTimeToFileTime;
 
 pub const MINUTE: i64 = 60_000;
 pub const DAY: i64 = 24 * 60 * MINUTE;
@@ -499,11 +496,5 @@ pub fn now() -> i64 {
     if let Some(t) = crate::trace::clock() {
         return t;
     }
-    wall_time(unsafe { GetLocalTime() })
-}
-
-pub fn wall_time(local: windows::Win32::Foundation::SYSTEMTIME) -> i64 {
-    let mut t = FILETIME::default();
-    let _ = unsafe { SystemTimeToFileTime(&local, &mut t) };
-    ((t.dwHighDateTime as i64) << 32 | t.dwLowDateTime as i64) / 10_000
+    crate::platform::time::now()
 }

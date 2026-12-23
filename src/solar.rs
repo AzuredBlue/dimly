@@ -1,11 +1,10 @@
 //! Rounded GeoNames city positions (CC BY 4.0).
 //! Solar estimates follow https://gml.noaa.gov/grad/solcalc/solareqns.PDF.
 use crate::config::{SUNRISE, SUNSET};
-use crate::schedule::{DAY, MINUTE, now, wall_time};
+use crate::platform::time::to_local;
+use crate::schedule::{DAY, MINUTE, now};
 use crate::{ui::SettingsWindow, with_app};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
-use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
-use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTimeEx};
 
 const CITIES: &str = include_str!("cities.tsv");
 
@@ -93,26 +92,23 @@ pub fn bind(ui: &SettingsWindow) {
     });
 }
 
-fn date(ms: i64) -> Option<SYSTEMTIME> {
-    let ticks = ms.checked_mul(10_000)?;
-    let file = FILETIME {
-        dwLowDateTime: ticks as u32,
-        dwHighDateTime: (ticks >> 32) as u32,
-    };
-    let mut utc = SYSTEMTIME::default();
-    unsafe { FileTimeToSystemTime(&file, &mut utc).ok()? };
-    Some(utc)
+/// The day of its year, from 0, and whether that is a leap year, of a day counted from 1970.
+fn day_of_year(day: i64) -> (i64, bool) {
+    let leap = |y: i64| y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    // Leap days before a year, counted from year 1.
+    let leaps = |y: i64| (y - 1).div_euclid(4) - (y - 1).div_euclid(100) + (y - 1).div_euclid(400);
+    let start = |y: i64| 365 * (y - 1970) + leaps(y) - leaps(1970);
+    let mut year = 1970 + day.div_euclid(365);
+    while start(year) > day {
+        year -= 1;
+    }
+    (day - start(year), leap(year))
 }
 
 impl City {
     fn utc_minutes(self, day: i64, sunset: bool) -> Option<i64> {
-        let t = date(day * DAY)?;
-        let year = t.wYear;
-        let leap =
-            year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
-        let start = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334][t.wMonth as usize - 1];
-        let index = start + t.wDay - 1 + u16::from(leap && t.wMonth > 2);
-        let g = std::f64::consts::TAU * f64::from(index) / if leap { 366. } else { 365. };
+        let (index, leap) = day_of_year(day);
+        let g = std::f64::consts::TAU * index as f64 / if leap { 366. } else { 365. };
         let (s, c) = g.sin_cos();
         let (s2, c2) = (2. * g).sin_cos();
         let (s3, c3) = (3. * g).sin_cos();
@@ -132,29 +128,30 @@ impl City {
     }
 
     pub fn local_time(self, day: i64, slot: u32) -> Option<i64> {
-        let utc = date(day * DAY + self.utc_minutes(day, slot == SUNSET)? * MINUTE)?;
-        let mut local = SYSTEMTIME::default();
-        unsafe {
-            SystemTimeToTzSpecificLocalTimeEx(None, &utc, &mut local).ok()?;
-        }
-        Some(wall_time(local))
+        to_local(day * DAY + self.utc_minutes(day, slot == SUNSET)? * MINUTE)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn days_of_years() {
+        assert_eq!(day_of_year(0), (0, false));
+        assert_eq!(day_of_year(-1), (364, false)); // 31 December 1969
+        assert_eq!(day_of_year(20_625), (171, false)); // 21 June 2026
+        assert_eq!(day_of_year(19_782), (59, true)); // 29 February 2024
+        assert_eq!(day_of_year(20_088), (365, true)); // 31 December 2024
+        assert_eq!(day_of_year(20_089), (0, false)); // 1 January 2025
+        assert_eq!(day_of_year(11_016), (59, true)); // 29 February 2000
+    }
+
     #[test]
     fn solstices() {
         let berlin = find("2950159").unwrap();
-        let day = |month| {
-            wall_time(SYSTEMTIME {
-                wYear: 2026,
-                wMonth: month,
-                wDay: 21,
-                ..Default::default()
-            }) / DAY
-        };
+        // 21 June and 21 December 2026.
+        let day = |month| if month == 6 { 20_625 } else { 20_808 };
         assert!((155..=170).contains(&berlin.utc_minutes(day(6), false).unwrap()));
         assert!((1170..=1190).contains(&berlin.utc_minutes(day(6), true).unwrap()));
         assert!((425..=445).contains(&berlin.utc_minutes(day(12), false).unwrap()));

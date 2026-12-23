@@ -1,6 +1,6 @@
 use std::collections::HashSet;
-use windows::Win32::Foundation::E_NOTIMPL;
-use windows::core::Result;
+
+pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 pub const VCP_CONTRAST: u8 = 0x12;
 pub const VCP_INPUT: u8 = 0x60;
@@ -26,11 +26,11 @@ pub trait Brightness: Send {
         false
     }
     fn controls(&mut self) -> Result<Controls> {
-        Err(E_NOTIMPL.into())
+        Err("not supported".into())
     }
     /// Contrast and volume in percent; the input as its MCCS code.
     fn set_control(&mut self, _code: u8, _value: u32) -> Result<()> {
-        Err(E_NOTIMPL.into())
+        Err("not supported".into())
     }
 }
 
@@ -38,7 +38,8 @@ pub struct Display {
     /// Stable across restarts; used as the settings key.
     pub id: String,
     pub name: String,
-    /// The GDI name of the monitor it shows, such as \\.\DISPLAY1; empty if unknown.
+    /// The GDI name of the monitor it shows, such as \\.\DISPLAY1, or its output's name on Linux, such
+    /// as DP-1; empty if unknown.
     pub monitor: String,
     pub backend: Box<dyn Brightness>,
 }

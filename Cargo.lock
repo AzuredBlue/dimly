@@ -776,6 +776,7 @@ name = "dimly"
 version = "0.2.0"
 dependencies = [
  "embed-resource",
+ "libc",
  "slint",
  "slint-build",
  "windows 0.101.0",

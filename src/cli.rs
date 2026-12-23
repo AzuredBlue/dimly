@@ -1,8 +1,5 @@
-//! Queries read the displays once. Changes go to the tray instance through WM_COPYDATA.
+//! Queries read the displays once. Changes go to the tray instance.
 use crate::App;
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::System::DataExchange::COPYDATASTRUCT;
-use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_COPYDATA};
 
 /// A tray launch, read-only query, brightness change or invalid invocation.
 #[derive(Clone, Copy)]
@@ -79,14 +76,8 @@ fn value(text: &str) -> Option<(i32, bool)> {
 pub fn query(list: bool, display: Option<usize>) -> i32 {
     use std::io::Write;
     use std::time::Duration;
-    use windows::Win32::System::Console::*;
 
-    // A GUI executable has no console unless its caller redirected stdout.
-    unsafe {
-        if GetStdHandle(STD_OUTPUT_HANDLE).is_err() {
-            let _ = AttachConsole(ATTACH_PARENT_PROCESS);
-        }
-    }
+    crate::platform::attach_console();
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let _ = tx.send(crate::enumerate().0);
@@ -163,33 +154,8 @@ pub fn query(list: bool, display: Option<usize>) -> i32 {
     }
 }
 
-/// Sends the arguments to the running instance, which parses and makes the change.
-pub fn send(hwnd: HWND, args: &[String]) {
-    let text = args.join(" ");
-    let data = COPYDATASTRUCT {
-        dwData: 0,
-        cbData: text.len() as u32,
-        lpData: text.as_ptr() as *mut _,
-    };
-    unsafe {
-        SendMessageW(
-            hwnd,
-            WM_COPYDATA,
-            Some(WPARAM(0)),
-            Some(LPARAM(&raw const data as isize)),
-        );
-    }
-}
-
-/// The command in a WM_COPYDATA message's payload, copied out before the call returns.
-pub unsafe fn receive(lp: LPARAM) -> Option<Command> {
-    let data = unsafe { (lp.0 as *const COPYDATASTRUCT).as_ref()? };
-    if data.lpData.is_null() {
-        return None;
-    }
-    let bytes =
-        unsafe { std::slice::from_raw_parts(data.lpData as *const u8, data.cbData as usize) };
-    let text = std::str::from_utf8(bytes).ok()?;
+/// The command in the arguments of a second instance, joined with spaces.
+pub fn receive(text: &str) -> Option<Command> {
     let args: Vec<String> = text.split(' ').map(str::to_string).collect();
     match parse(&args) {
         Launch::Command(command) => Some(command),

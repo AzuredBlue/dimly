@@ -2,6 +2,10 @@ include!("src/sun.rs");
 
 fn main() {
     slint_build::compile("ui/app.slint").unwrap();
+    // The target's system, unlike `cfg!`, which would be this machine's.
+    if std::env::var("CARGO_CFG_TARGET_OS").unwrap() != "windows" {
+        return;
+    }
     // Skia links OpenGL, which the software renderer never calls; loading it costs ~400 KB.
     println!("cargo:rustc-link-arg-bins=/DELAYLOAD:OPENGL32.dll");
     println!("cargo:rustc-link-arg-bins=delayimp.lib");

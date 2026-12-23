@@ -1,7 +1,7 @@
 use crate::config;
 use crate::display::Controls;
+use crate::platform::{self, window};
 use crate::ui::{DisplayControls, DisplaySettings, SettingsWindow, Style};
-use slint::winit_030::winit::platform::windows::WindowExtWindows;
 use slint::winit_030::winit::window::Icon;
 use slint::winit_030::{EventResult, WinitWindowAccessor};
 use slint::{
@@ -86,7 +86,7 @@ pub fn show(
             ui.invoke_set_dark(theme == "dark");
         }
     }
-    ui.set_autostart(config::autostart());
+    ui.set_autostart(platform::config::autostart());
     crate::ui::style(ui.global::<Style>());
     ui.set_material(prefs.material);
     let weak = ui.as_weak();
@@ -100,18 +100,7 @@ pub fn show(
             a.config.save();
         });
     });
-    ui.on_check_updates(|| unsafe {
-        use windows::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
-        let url = windows::core::w!("https://github.com/AzuredBlue/dimly/releases");
-        ShellExecuteW(
-            None,
-            windows::core::w!("open"),
-            url,
-            None,
-            None,
-            SW_SHOWNORMAL,
-        );
-    });
+    ui.on_check_updates(|| platform::open_url("https://github.com/AzuredBlue/dimly/releases"));
     let weak = ui.as_weak();
     ui.on_preset_added(move |v| edit_presets(&weak, |p| p.push(v as u32)));
     let weak = ui.as_weak();
@@ -156,7 +145,7 @@ pub fn show(
             }
         })
     });
-    ui.on_autostart_toggled(config::set_autostart);
+    ui.on_autostart_toggled(platform::config::set_autostart);
     ui.on_linked_toggled(on_linked);
     ui.on_display_changed(move |i, d| on_display(i as usize, d));
     crate::idle::bind(&ui);
@@ -175,15 +164,14 @@ pub fn show(
         }
         CloseRequestResponse::HideWindow
     });
-    // Slint only sets the small icon; the taskbar and Alt+Tab show this one. It is set on the first
-    // event, once the native window exists.
+    // Set on the first event, once the native window exists.
     let mut icon = Icon::from_rgba(logo, LOGO_SIZE, LOGO_SIZE).ok();
     let weak = ui.as_weak();
     ui.on_caption_changed(move || weak.upgrade().iter().for_each(paint_caption));
     let weak = ui.as_weak();
-    ui.window().on_winit_window_event(move |window, _| {
+    ui.window().on_winit_window_event(move |w, _| {
         if let Some(icon) = icon.take() {
-            window.with_winit_window(|w| w.set_taskbar_icon(Some(icon)));
+            window::set_taskbar_icon(w, icon);
             weak.upgrade().iter().for_each(paint_caption);
         }
         EventResult::Propagate
@@ -208,16 +196,7 @@ pub fn show(
 
 /// Gives the title bar the window's background colour.
 fn paint_caption(ui: &SettingsWindow) {
-    use windows::Win32::Graphics::Dwm::{DWMWA_CAPTION_COLOR, DwmSetWindowAttribute};
-    let Some(hwnd) = crate::ui::hwnd(ui.window()) else {
-        return;
-    };
-    let c = ui.get_caption();
-    let rgb = c.red() as u32 | (c.green() as u32) << 8 | (c.blue() as u32) << 16;
-    let _set =
-        unsafe { DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, (&raw const rgb).cast(), 4) };
-    #[cfg(feature = "trace")]
-    crate::trace::event(&format!("caption {rgb:06x} {_set:?}"));
+    window::set_caption(ui.window(), ui.get_caption());
 }
 
 fn presets(values: &[u32]) -> ModelRc<i32> {
