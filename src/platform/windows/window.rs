@@ -47,7 +47,7 @@ pub fn popup_attributes(a: WindowAttributes) -> WindowAttributes {
         .with_active(false)
 }
 
-/// For each window, before it is shown. Nothing to do.
+/// For the settings window's first event. Nothing to do.
 pub fn prepare(_: &slint::Window) {}
 
 /// Windows always gives a registered hotkey to its app.

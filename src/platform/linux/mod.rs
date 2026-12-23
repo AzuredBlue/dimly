@@ -1,6 +1,7 @@
 //! KDE Plasma on Wayland, mostly through D-Bus.
 pub mod apps;
 mod brightness;
+mod buffers;
 mod bus;
 pub mod config;
 mod ddc;

@@ -1,5 +1,6 @@
 //! What Slint does not do for windows: Wayland lets apps neither place their windows nor keep them on
 //! top, which KWin's Plasma shell does. Positions are in KWin's logical coordinates.
+use super::buffers::{self, Shadow};
 use super::bus;
 use super::outputs::{Output, outputs};
 use crate::platform::Rect;
@@ -15,6 +16,7 @@ use wayland_backend::client::{Backend, ObjectId};
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::wl_registry::{self, WlRegistry};
 use wayland_client::protocol::wl_seat::WlSeat;
+use wayland_client::protocol::wl_shm::WlShm;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, delegate_noop};
 use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::{
@@ -25,27 +27,32 @@ use wayland_protocols_plasma::plasma_shell::client::org_kde_plasma_shell::OrgKde
 use wayland_protocols_plasma::plasma_shell::client::org_kde_plasma_surface::{
     OrgKdePlasmaSurface, Role,
 };
+use wayland_protocols_plasma::shadow::client::org_kde_kwin_shadow_manager::OrgKdeKwinShadowManager;
 
 pub fn popup_attributes(a: WindowAttributes) -> WindowAttributes {
     a.with_resizable(false)
 }
 
-/// For each window, before it is shown. The renderer only repaints what changed, and takes its buffers
-/// for intact after a resize, which leaves the new part black. It repaints everything while there is
-/// a notifier.
+/// For the settings window's first event.
 pub fn prepare(window: &slint::Window) {
-    let _ = window.set_rendering_notifier(|_, _| {});
+    window.with_winit_window(|w| {
+        let shell = Shell::get(w)?;
+        buffers::install(shell, window, shell.wl_surface(w)?, false);
+        Some(())
+    });
 }
 
-/// The Plasma shell, and what turns shortcuts off, on winit's connection.
-struct Shell {
+/// The Plasma shell, and what else windows need from KWin, on winit's connection.
+pub struct Shell {
     connection: Connection,
     queue: RefCell<EventQueue<State>>,
     shell: OrgKdePlasmaShell,
+    pub shm: WlShm,
+    pub shadows: Option<OrgKdeKwinShadowManager>,
     shortcuts: Option<(ShortcutsInhibitManager, WlSeat)>,
 }
 
-struct State;
+pub struct State;
 
 thread_local! {
     /// Bound once and never dropped: the protocol cannot destroy it, and its queue must not outlive
@@ -66,16 +73,33 @@ impl Shell {
             let connection = Connection::from_backend(backend);
             let (globals, queue) = registry_queue_init::<State>(&connection).ok()?;
             let shell = globals.bind(&queue.handle(), 8..=8, ()).ok()?;
+            let shm = globals.bind(&queue.handle(), 1..=1, ()).ok()?;
+            let shadows = globals.bind(&queue.handle(), 2..=2, ()).ok();
             let manager = globals.bind(&queue.handle(), 1..=1, ()).ok();
             let seat = globals.bind(&queue.handle(), 1..=1, ()).ok();
             Some(&*Box::leak(Box::new(Self {
                 connection,
                 queue: RefCell::new(queue),
                 shell,
+                shm,
+                shadows,
                 shortcuts: manager.zip(seat),
             })))
         };
         SHELL.with(|s| *s.get_or_init(bind))
+    }
+
+    pub fn queue(&self) -> QueueHandle<State> {
+        self.queue.borrow().handle()
+    }
+
+    /// Handles what KWin has sent, such as buffers it is done with.
+    pub fn dispatch(&self) {
+        let _ = self.queue.borrow_mut().dispatch_pending(&mut State);
+    }
+
+    pub fn flush(&self) {
+        let _ = self.connection.flush();
     }
 
     fn wl_surface(&self, window: &Window) -> Option<WlSurface> {
@@ -89,23 +113,14 @@ impl Shell {
         WlSurface::from_id(&self.connection, id).ok()
     }
 
-    /// Makes `window` a Plasma window at a place. Before its first frame.
-    fn surface(
-        &self,
-        window: &Window,
-        at: PhysicalPosition,
-        r: Role,
-    ) -> Option<OrgKdePlasmaSurface> {
-        let surface = self.wl_surface(window)?;
-        let mut queue = self.queue.borrow_mut();
-        // The registry's events since the last popup.
-        let _ = queue.dispatch_pending(&mut State);
-        let plasma = self.shell.get_surface(&surface, &queue.handle(), ());
+    /// Makes a window a Plasma window at a place. Before its first frame.
+    fn surface(&self, surface: &WlSurface, at: PhysicalPosition, r: Role) -> OrgKdePlasmaSurface {
+        let plasma = self.shell.get_surface(surface, &self.queue(), ());
         plasma.set_role(r as u32);
         plasma.set_position(at.x, at.y);
         plasma.set_skip_taskbar(1);
         plasma.set_skip_switcher(1);
-        Some(plasma)
+        plasma
     }
 }
 
@@ -115,23 +130,22 @@ pub struct Popup {
     position: Cell<PhysicalPosition>,
     moved: Cell<bool>,
     /// From the window's first event until the popup closes.
-    surface: OnceCell<Option<OrgKdePlasmaSurface>>,
+    surface: OnceCell<Option<(OrgKdePlasmaSurface, Option<Shadow>)>>,
 }
 
 impl Popup {
     /// Shows `ui` in place, with the focus and above other windows and the panel.
-    pub fn place<T: ComponentHandle>(ui: &T, position: PhysicalPosition) -> Self {
-        Self::new(ui.window(), position, Role::Appletpopup)
+    pub fn place<T: ComponentHandle>(_: &T, position: PhysicalPosition) -> Self {
+        Self::new(position, Role::Appletpopup)
     }
 
     /// Shows `ui` in place on top, taking neither focus nor clicks. KWin animates it, so it does not
     /// slide.
-    pub fn slide<T: ComponentHandle>(ui: &T, position: PhysicalPosition, _: (i32, i32)) -> Self {
-        Self::new(ui.window(), position, Role::Onscreendisplay)
+    pub fn slide<T: ComponentHandle>(_: &T, position: PhysicalPosition, _: (i32, i32)) -> Self {
+        Self::new(position, Role::Onscreendisplay)
     }
 
-    fn new(window: &slint::Window, position: PhysicalPosition, role: Role) -> Self {
-        prepare(window);
+    fn new(position: PhysicalPosition, role: Role) -> Self {
         Self {
             role,
             position: Cell::new(position),
@@ -148,13 +162,18 @@ impl Popup {
                     if self.role == Role::Onscreendisplay {
                         let _ = w.set_cursor_hittest(false);
                     }
-                    Shell::get(w)?.surface(w, self.position.get(), self.role)
+                    let shell = Shell::get(w)?;
+                    let surface = shell.wl_surface(w)?;
+                    let plasma = shell.surface(&surface, self.position.get(), self.role);
+                    let shadow = Shadow::new(shell, &surface);
+                    buffers::install(shell, window, surface, true);
+                    Some((plasma, shadow))
                 })
                 .flatten()
         });
         // KWin applies the position with the next frame, which has the new size.
         if created
-            && let (WindowEvent::RedrawRequested, Some(surface)) = (event, surface)
+            && let (WindowEvent::RedrawRequested, Some((surface, _))) = (event, surface)
             && self.moved.take()
         {
             let at = self.position.get();
@@ -170,7 +189,7 @@ impl Popup {
     }
 
     pub fn stop(&self) {
-        if let Some(Some(surface)) = self.surface.get() {
+        if let Some(Some((surface, _))) = self.surface.get() {
             surface.destroy();
         }
     }
@@ -200,8 +219,7 @@ pub fn capture_shortcuts(window: &slint::Window, on: bool) {
         let shell = Shell::get(window)?;
         let (manager, seat) = shell.shortcuts.as_ref()?;
         let surface = shell.wl_surface(window)?;
-        let queue = shell.queue.borrow().handle();
-        Some(manager.inhibit_shortcuts(&surface, seat, &queue, ()))
+        Some(manager.inhibit_shortcuts(&surface, seat, &shell.queue(), ()))
     };
     if let Some(old) = CAPTURE.take() {
         old.destroy();

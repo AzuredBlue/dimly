@@ -73,7 +73,6 @@ pub fn show(
     // For what can be typed, and the names of cities and apps.
     platform::fonts::load();
     let ui = SettingsWindow::new().unwrap();
-    window::prepare(ui.window());
     let logo = logo();
     ui.set_logo(Image::from_rgba8(
         SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&logo, LOGO_SIZE, LOGO_SIZE),
@@ -175,6 +174,7 @@ pub fn show(
     ui.window().on_winit_window_event(move |w, event| {
         platform::hotkeys::seen(event);
         if let Some(icon) = icon.take() {
+            window::prepare(w);
             window::set_taskbar_icon(w, icon);
             weak.upgrade().iter().for_each(paint_caption);
         }
