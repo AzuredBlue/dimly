@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Dimly
+GenericName=Monitor Brightness
+Comment=Set the brightness of your monitors
+# Before Plasma 6.8, KWin reads the last line only if this is the full path of the program.
+Exec=/usr/bin/dimly
+Icon=dimly
+Categories=Settings;HardwareSettings;
+Keywords=brightness;monitor;display;dim;
+StartupNotify=false
+X-KDE-Wayland-Interfaces=org_kde_plasma_window_management

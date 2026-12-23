@@ -1,1 +1,5 @@
 /target
+# From makepkg; cargo cannot read pkg and looks through what is not ignored.
+/packaging/linux/pkg
+/packaging/linux/src
+/packaging/linux/*.pkg.tar*

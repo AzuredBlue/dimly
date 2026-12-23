@@ -1,0 +1,7 @@
+<!-- The logo of src/sun.rs, in its units. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="-8.5 -8.5 17 17">
+  <g fill="none" stroke="#f5a524" stroke-width="2" stroke-linecap="round">
+    <circle r="3.5"/>
+    <path d="M6.2 0H7.5M-6.2 0H-7.5M0 6.2V7.5M0-6.2V-7.5M4.384 4.384 5.303 5.303M-4.384 4.384-5.303 5.303M4.384-4.384 5.303-5.303M-4.384-4.384-5.303-5.303"/>
+  </g>
+</svg>
