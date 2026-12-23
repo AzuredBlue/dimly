@@ -203,7 +203,8 @@ pub fn focus() {
         window
             .proxy
             .set_state(active | State::Minimized as u32, active);
-        let _ = connection.flush();
+        // KWin drops what it has not read yet once the connection closes.
+        let _ = connection.roundtrip();
     }
 }
 
