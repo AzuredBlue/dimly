@@ -137,6 +137,8 @@ makepkg -si
 - Hotkeys are KDE global shortcuts. Change them in Dimly, which sets them again when it starts,
   rather than in System Settings. Dimly does not take a combination that another shortcut has. In
   settings.txt, punctuation keys have the codes of a US keyboard.
+- The keyboard's brightness keys work like Dimly's hotkeys while it runs, except on the lock screen.
+  This needs Plasma 6.7 or later; before, they stay Plasma's.
 - **Dim when idle** also waits while an app keeps the screen on. Plasma dims the screen by itself
   too: turn one of the two off in System Settings → Power Management or in Dimly.
 - **Brightness per app** lists apps by the name of their desktop file. Clicking the desktop or the

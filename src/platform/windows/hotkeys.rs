@@ -37,6 +37,9 @@ pub fn with_held(modifiers: u32) -> u32 {
     .fold(modifiers, |all, m| all | m.1.0)
 }
 
+/// Laptops handle these keys themselves.
+pub fn take_brightness_keys(_: bool) {}
+
 /// The numpad key being pressed: they type the same characters as other keys.
 pub fn numpad_key() -> Option<u32> {
     (VK_NUMPAD0.0..=VK_DIVIDE.0)

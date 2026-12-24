@@ -791,6 +791,7 @@ fn main() {
     let entries = entries(displays, &[]);
     let config = Config::load();
     hotkeys::register(&config.hotkeys);
+    platform::hotkeys::take_brightness_keys(true);
     platform::tray::show();
     APP.set(Some(App {
         entries,
@@ -873,6 +874,7 @@ fn main() {
         }
     });
     hotkeys::unregister();
+    platform::hotkeys::take_brightness_keys(false);
     platform::tray::remove();
     APP.set(None);
 }

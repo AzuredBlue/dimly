@@ -1,8 +1,8 @@
 //! Hotkeys are KDE's global shortcuts: KWin matches the keys, and Dimly only hears of its own.
 use super::bus;
-use crate::config::Hotkey;
+use crate::config::{Action, Hotkey};
 use crate::hotkeys::{
-    MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN, VK_DIVIDE, VK_F1, VK_F24, VK_NUMPAD0, title,
+    MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN, VK_DIVIDE, VK_F1, VK_F24, VK_NUMPAD0, run, title,
 };
 use slint::winit_030::winit::event::WindowEvent;
 use slint::winit_030::winit::platform::scancode::PhysicalKeyExtScancode;
@@ -38,6 +38,29 @@ const COMPONENT_OBJECT: bus::Object = (
 );
 /// Makes the shortcut work, with the given keys instead of those KDE remembers.
 const SET_PRESENT_NO_AUTOLOADING: u32 = 2 | 4;
+/// Only notes the keys as the shortcut's default ones.
+const IS_DEFAULT: u32 = 8;
+
+/// Qt's codes for the keyboard's brightness keys.
+const BRIGHTNESS_KEYS: [(Action, i32); 2] =
+    [(Action::Up, 0x0100_00B2), (Action::Down, 0x0100_00B3)];
+/// Plasma's power manager.
+const POWER: &str = "org_kde_powerdevil";
+
+/// A shortcut's key.
+type Key = (Vec<i32>,);
+/// A shortcut of KDE's: its id and name, those of its component and context, its keys and its
+/// default ones.
+type Info = (
+    String,
+    String,
+    String,
+    String,
+    String,
+    String,
+    Vec<i32>,
+    Vec<i32>,
+);
 
 /// Qt's codes for the modifiers.
 const SHIFT: i32 = 0x0200_0000;
@@ -90,47 +113,83 @@ pub fn watch() {
         let member = header.member().map(|m| m.as_str());
         if let Some("globalShortcutPressed" | "globalShortcutRepeated") = member
             && let Ok((_, id, _)) = bus::read::<(String, String, i64)>(&message)
-            && let Ok(id) = id.parse()
         {
-            crate::hotkeys::pressed(id);
+            if let Ok(id) = id.parse() {
+                crate::hotkeys::pressed(id);
+            } else if let Some((action, _)) = BRIGHTNESS_KEYS.iter().find(|k| k.0.name() == id) {
+                run(*action);
+            }
         }
     });
+}
+
+/// Has the keyboard's brightness keys run Dimly's steps instead of the power manager's, or no longer.
+/// Both have shortcuts for them, of which KDE runs the oldest; the lock screen only runs the power
+/// manager's.
+pub fn take_brightness_keys(on: bool) {
+    for (action, code) in BRIGHTNESS_KEYS {
+        let (id, key) = (action.name(), key(code));
+        let drop = |component: &str, id: &str| bus::call(ACCEL, "unregister", &(component, id));
+        if !on {
+            let _ = drop(COMPONENT, &id);
+            continue;
+        }
+        let theirs = owners(&key).into_iter().find(|info| info.2 == POWER);
+        let Some((name, title, _, power, _, _, keys, defaults)) = theirs else {
+            bind(&id, action, vec![key]);
+            continue;
+        };
+        let theirs = [POWER, &name, &power, &title];
+        let [keys, defaults] = [keys, defaults].map(|k| k.into_iter().map(self::key).collect());
+        let _ = drop(POWER, &name);
+        bind(&id, action, vec![key.clone()]);
+        let _ = set(&theirs, &defaults, IS_DEFAULT);
+        // Before Plasma 6.7, a key can only have one shortcut, which then stays the power manager's.
+        if !set(&theirs, &keys, SET_PRESENT_NO_AUTOLOADING).is_ok_and(|set| set.contains(&key)) {
+            let _ = drop(COMPONENT, &id);
+            let _ = set(&theirs, &keys, SET_PRESENT_NO_AUTOLOADING);
+        }
+    }
 }
 
 /// Fails when another app already owns the combination.
 pub fn register(id: i32, hotkey: &Hotkey) -> bool {
     let codes = codes(hotkey.modifiers, hotkey.vk);
-    let keys: Vec<_> = codes.iter().map(|&c| (vec![c, 0, 0, 0],)).collect();
+    let keys = codes.into_iter().map(key).collect();
+    bind(&id.to_string(), hotkey.action, keys)
+}
+
+fn bind(id: &str, action: Action, keys: Vec<Key>) -> bool {
     // KDE accepts combinations that are taken, so ask first.
+    let taken = |key| owners(key).iter().any(|info| info.2 != COMPONENT);
     if keys.is_empty() || keys.iter().any(taken) {
         return false;
     }
-    let (id, title) = (id.to_string(), title(hotkey.action));
-    let action = vec![COMPONENT, &id, "Dimly", &title];
-    let shortcut = (&action, keys, SET_PRESENT_NO_AUTOLOADING);
-    bus::call(ACCEL, "doRegister", &action).is_ok()
-        && bus::call(ACCEL, "setShortcutKeys", &shortcut).is_ok()
+    let action = [COMPONENT, id, "Dimly", &title(action)];
+    set(&action, &keys, SET_PRESENT_NO_AUTOLOADING).is_ok()
 }
 
-fn taken(key: &(Vec<i32>,)) -> bool {
-    type Info = (
-        String,
-        String,
-        String,
-        String,
-        String,
-        String,
-        Vec<i32>,
-        Vec<i32>,
-    );
+/// Gives a shortcut, which may be new, its keys, and returns those it got. `action` has the ids and
+/// names of its component and itself, in KDE's order.
+fn set(action: &[&str], keys: &Vec<Key>, flags: u32) -> zbus::Result<Vec<Key>> {
+    bus::call(ACCEL, "doRegister", &action)?;
+    bus::read(&bus::call(
+        ACCEL,
+        "setShortcutKeys",
+        &(action, keys, flags),
+    )?)
+}
+
+fn key(code: i32) -> Key {
+    (vec![code, 0, 0, 0],)
+}
+
+/// The shortcuts that have a key.
+fn owners(key: &Key) -> Vec<Info> {
     const EQUAL: (i32,) = (0,);
     bus::call(ACCEL, "globalShortcutsByKey", &(key, EQUAL))
-        .and_then(|reply| bus::read::<Vec<Info>>(&reply))
-        .is_ok_and(|found| {
-            found
-                .iter()
-                .any(|(_, _, component, ..)| component != COMPONENT)
-        })
+        .and_then(|reply| bus::read(&reply))
+        .unwrap_or_default()
 }
 
 pub fn unregister(id: i32) {

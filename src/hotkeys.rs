@@ -113,12 +113,17 @@ pub fn pressed(id: i32) {
             .find(|(i, _)| *i == id)
             .map(|&(_, action)| action)
     });
+    if let Some(action) = action {
+        run(action);
+    }
+}
+
+pub fn run(action: Action) {
     match action {
-        Some(Action::Up) => crate::adjust_all(crate::with_app(|a| a.config.step as i32)),
-        Some(Action::Down) => crate::adjust_all(-crate::with_app(|a| a.config.step as i32)),
-        Some(Action::Off) => crate::turn_off_displays(),
-        Some(Action::Preset(v)) => crate::set_all(|_| v as i32),
-        None => {}
+        Action::Up => crate::adjust_all(crate::with_app(|a| a.config.step as i32)),
+        Action::Down => crate::adjust_all(-crate::with_app(|a| a.config.step as i32)),
+        Action::Off => crate::turn_off_displays(),
+        Action::Preset(v) => crate::set_all(|_| v as i32),
     }
 }
 
