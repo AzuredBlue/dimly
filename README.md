@@ -1,7 +1,7 @@
-# Dimly
+# <img src="packaging/linux/dimly.svg" width="36" alt=""> Dimly
 
-A small Windows tray app to set the brightness of your monitors: external displays over DDC/CI,
-laptop panels over WMI. It also runs on KDE Plasma, see [Linux](#linux).
+A small tray app for Windows and KDE Plasma to set the brightness of your monitors, external displays
+and laptop panels alike. On Windows it uses DDC/CI and WMI; for KDE Plasma, see [Linux](#linux).
 
 **Under 1 MB of RAM at idle on Windows**, as Task Manager shows it, measured on Windows 11 with two
 external monitors. Dimly hands its memory back to Windows a few seconds after its windows close.
@@ -24,7 +24,7 @@ external monitors. Dimly hands its memory back to Windows a few seconds after it
   Flex.
 - Scroll over the tray icon to adjust all shown displays. In Settings → General, you can invert
   scrolling and move the brightness overlay from the bottom center to just above the tray icon.
-- In Settings, you can start Dimly with Windows, hide or rename displays, and link their sliders.
+- In Settings, you can start Dimly at login, hide or rename displays, and link their sliders.
   With an offset of −10, a linked slider set to 50 gives that display a value of 40.
 - Schedule: set a brightness for times of day, with a gradual fade to each; a manual change holds
   until the next one.
