@@ -156,9 +156,11 @@ component ExpressiveSlider {
 export component LevelSlider {
     in property <bool> enabled: true;
     in property <int> step: 2;
+    in property <length> track: 40px;
+    in property <bool> icon: true;
     in-out property <float> value;
     callback changed(int);
-    min-height: 52px;
+    min-height: root.track + 12px;
 
     TouchArea {
         enabled: root.enabled;
@@ -203,23 +205,13 @@ export component LevelSlider {
                 width: 100%;
                 height: 100%;
                 enabled: root.enabled;
+                track: root.track;
+                icon: root.icon;
                 focused: parent.has-focus;
                 value <=> root.value;
                 changed(v) => { root.changed(v); }
             }
         }
-    }
-}
-
-/// A level display that takes no input, for the overlay.
-export component LevelBar {
-    in property <int> value;
-    ExpressiveSlider {
-        width: 100%;
-        height: 100%;
-        track: 12px;
-        icon: false;
-        value: root.value;
     }
 }
 

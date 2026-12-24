@@ -124,6 +124,10 @@ impl App {
         shown.into_iter().map(|i| vec![i]).collect()
     }
 
+    fn ids(&self, group: &[usize]) -> Vec<String> {
+        group.iter().map(|&i| self.entries[i].id.clone()).collect()
+    }
+
     fn row(&self, group: &[usize]) -> Row {
         let dead = |i: usize| self.entries[i].failed && gave_up();
         let value = match group {
@@ -606,9 +610,9 @@ fn show_osd() {
     if flyout::is_open() {
         return;
     }
-    let (rows, position) = with_app(|a| {
+    let (rows, ids, position, step) = with_app(|a| {
         let groups = a.groups();
-        let rows: Vec<Row> = groups
+        let (rows, ids): (Vec<Row>, Vec<Vec<String>>) = groups
             .iter()
             .map(|g| {
                 let mut row = a.row(g);
@@ -618,14 +622,22 @@ fn show_osd() {
                     // There is no other display to tell it from.
                     row.name = Default::default();
                 }
-                row
+                (row, a.ids(g))
             })
-            .filter(|r| r.ready)
-            .collect();
-        (rows, a.config.osd_position)
+            .filter(|(r, _)| r.ready)
+            .unzip();
+        (rows, ids, a.config.osd_position, a.config.wheel_step())
     });
     if !rows.is_empty() {
-        osd::show(rows, platform::tray::anchor(), position);
+        let anchor = platform::tray::anchor();
+        osd::show(rows, anchor, position, step, move |row, value| {
+            with_app(|a| {
+                // By id: the displays can change while the overlay is open.
+                if let Some(group) = a.groups().into_iter().find(|g| a.ids(g) == ids[row]) {
+                    a.set_manual(&group, value);
+                }
+            })
+        });
     }
 }
 

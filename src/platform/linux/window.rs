@@ -139,8 +139,7 @@ impl Popup {
         Self::new(position, Role::Appletpopup)
     }
 
-    /// Shows `ui` in place on top, taking neither focus nor clicks. KWin animates it, so it does not
-    /// slide.
+    /// Shows `ui` in place on top, without taking the focus. KWin animates it, so it does not slide.
     pub fn slide<T: ComponentHandle>(_: &T, position: PhysicalPosition, _: (i32, i32)) -> Self {
         Self::new(position, Role::Onscreendisplay)
     }
@@ -159,9 +158,6 @@ impl Popup {
         let surface = self.surface.get_or_init(|| {
             window
                 .with_winit_window(|w| {
-                    if self.role == Role::Onscreendisplay {
-                        let _ = w.set_cursor_hittest(false);
-                    }
                     let shell = Shell::get(w)?;
                     let surface = shell.wl_surface(w)?;
                     let plasma = shell.surface(&surface, self.position.get(), self.role);
@@ -315,7 +311,7 @@ pub fn focus(_: &slint::Window) {
 pub fn activate(_: &slint::Window) {}
 
 /// The overlay is made so before its first frame.
-pub fn pass_through(_: &slint::Window) {}
+pub fn keep_unfocused(_: &slint::Window) {}
 
 /// The overlay's layer keeps it on top.
 pub fn raise(_: &slint::Window) {}

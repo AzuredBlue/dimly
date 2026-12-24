@@ -3,7 +3,7 @@ use crate::platform::window::{self, Popup};
 use crate::ui::{Osd, Row, Style};
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use slint::{ComponentHandle, ModelRc, PhysicalPosition, SharedString, Timer, TimerMode, VecModel};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -16,33 +16,45 @@ const CORNER_MARGIN: f32 = 12.0;
 
 thread_local! {
     static OPEN: RefCell<Option<(Osd, Timer, Rc<Popup>)>> = const { RefCell::new(None) };
+    /// While a slider is dragged, which keeps the overlay open.
+    static PRESSED: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Shows the rows near the bottom of the screen for a moment, without taking focus or clicks.
-/// `anchor` selects the monitor.
-pub fn show(rows: Vec<Row>, anchor: Option<Rect>, at: u32) {
+/// Shows the rows near the bottom of the screen for a moment, without taking focus. `anchor` selects
+/// the monitor, and `set` gets the row and value of a slider the user moves by `step` or drags.
+pub fn show(
+    rows: Vec<Row>,
+    anchor: Option<Rect>,
+    at: u32,
+    step: i32,
+    set: impl Fn(usize, u32) + 'static,
+) {
     let names: Vec<&str> = rows.iter().map(|row| row.name.as_str()).collect();
     let names = SharedString::from(names.join("\n"));
     let rows = ModelRc::new(VecModel::from(rows));
-    let updated = OPEN.with_borrow(|open| {
-        let Some((ui, timer, _)) = open else {
-            return false;
+    let unused = OPEN.with_borrow(|open| {
+        let Some((ui, ..)) = open else {
+            return Some(set);
         };
+        ui.on_set_brightness(move |i, v| set(i as usize, v as u32));
+        ui.set_step(step);
         ui.set_rows(rows.clone());
         ui.set_names(names.clone());
         window::raise(ui.window());
-        timer.restart();
-        true
+        None
     });
-    if updated {
+    let Some(set) = unused else {
+        keep();
         #[cfg(feature = "trace")]
         crate::trace::event("osd update");
         return;
-    }
+    };
     let ui = crate::ui::new_popup(Osd::new);
     crate::ui::style(ui.global::<Style>());
     ui.set_rows(rows);
     ui.set_names(names);
+    ui.set_step(step);
+    ui.on_set_brightness(move |i, v| set(i as usize, v as u32));
     let popup = Rc::new(Popup::slide(&ui, position(&ui, anchor, at), (0, 8)));
     let p = popup.clone();
     let weak = ui.as_weak();
@@ -55,12 +67,24 @@ pub fn show(rows: Vec<Row>, anchor: Option<Rect>, at: u32) {
                 let weak = weak.clone();
                 Timer::single_shot(Duration::ZERO, move || {
                     if let Some(ui) = weak.upgrade() {
-                        window::pass_through(ui.window());
+                        window::keep_unfocused(ui.window());
                         #[cfg(feature = "trace")]
                         crate::trace::osd_shown(&ui);
                     }
                 });
             }
+            winit::event::WindowEvent::MouseInput { state, .. } => {
+                PRESSED.set(state.is_pressed());
+                keep();
+            }
+            winit::event::WindowEvent::Touch(touch) => {
+                use winit::event::TouchPhase::{Moved, Started};
+                PRESSED.set(matches!(touch.phase, Started | Moved));
+                keep();
+            }
+            // Not merely being there: the overlay can appear under a resting pointer.
+            winit::event::WindowEvent::CursorMoved { .. }
+            | winit::event::WindowEvent::MouseWheel { .. } => keep(),
             #[cfg(feature = "trace")]
             winit::event::WindowEvent::Focused(true) => crate::trace::event("osd focused"),
             _ => {}
@@ -75,6 +99,18 @@ pub fn show(rows: Vec<Row>, anchor: Option<Rect>, at: u32) {
     OPEN.set(Some((ui, timer, popup)));
 }
 
+/// Starts the time until the overlay closes over, or holds it while a slider is dragged.
+fn keep() {
+    OPEN.with_borrow(|open| {
+        let Some((_, timer, _)) = open else { return };
+        if PRESSED.get() {
+            timer.stop();
+        } else {
+            timer.start(TimerMode::SingleShot, TIMEOUT, close);
+        }
+    });
+}
+
 pub fn is_open() -> bool {
     OPEN.with_borrow(Option::is_some)
 }
@@ -83,6 +119,7 @@ pub fn close() {
     let Some((ui, timer, popup)) = OPEN.take() else {
         return;
     };
+    PRESSED.set(false);
     popup.stop();
     let _ = ui.hide();
     // This can run from the timer's own callback, so both are dropped afterwards.

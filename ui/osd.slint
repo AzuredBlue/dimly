@@ -1,6 +1,6 @@
 import { Row } from "flyout.slint";
 import { Style } from "style.slint";
-import { LevelBar } from "controls.slint";
+import { LevelSlider } from "controls.slint";
 
 export component Osd inherits Window {
     default-font-family: "Google Sans Flex";
@@ -8,6 +8,8 @@ export component Osd inherits Window {
     in property <[Row]> rows;
     /// The names, one per line.
     in property <string> names <=> measure.text;
+    in property <int> step: 2;
+    callback set-brightness(int, int);
     // Known before the window exists, so it can be created in place. Only a very long name is cut off.
     property <length> name-width: min(measure.preferred-width, 240px);
     out property <length> osd-width: max(rows.length > 1 ? 280px : 240px, name-width + 196px);
@@ -22,7 +24,7 @@ export component Osd inherits Window {
     VerticalLayout {
         padding: Style.osd-pad;
         spacing: Style.osd-gap;
-        for row in rows: HorizontalLayout {
+        for row[i] in rows: HorizontalLayout {
             height: Style.osd-row;
             spacing: 12px;
             if row.name != "": Text {
@@ -32,12 +34,16 @@ export component Osd inherits Window {
                 overflow: elide;
                 vertical-alignment: center;
             }
-            LevelBar {
+            slider := LevelSlider {
                 horizontal-stretch: 1;
+                track: 12px;
+                icon: false;
                 value: row.value;
+                step: root.step;
+                changed(v) => { root.set-brightness(i, v); }
             }
             Text {
-                text: row.value;
+                text: round(slider.value);
                 width: 28px;
                 color: Style.primary;
                 font-weight: 700;

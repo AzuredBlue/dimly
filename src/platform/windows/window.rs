@@ -11,7 +11,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 use std::time::Duration;
-use windows::Win32::Foundation::{COLORREF, HWND, POINT, RECT};
+use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::Dwm::{
     DWM_TIMING_INFO, DWMWA_CAPTION_COLOR, DwmFlush, DwmGetCompositionTimingInfo,
     DwmSetWindowAttribute,
@@ -21,10 +21,10 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetWindowLongPtrW, HWND_TOPMOST, IsWindowVisible, LWA_ALPHA,
-    SPI_GETCLIENTAREAANIMATION, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOREDRAW, SWP_NOSIZE, SWP_NOZORDER,
-    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetForegroundWindow, SetLayeredWindowAttributes,
-    SetWindowLongPtrW, SetWindowPos, SystemParametersInfoW, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
+    GWL_EXSTYLE, GetWindowLongPtrW, HWND_TOPMOST, IsWindowVisible, SPI_GETCLIENTAREAANIMATION,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOREDRAW, SWP_NOSIZE, SWP_NOZORDER,
+    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos,
+    SystemParametersInfoW, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
 };
 
 pub fn rect(r: RECT) -> Rect {
@@ -232,18 +232,14 @@ pub fn activate(window: &slint::Window) {
     }
 }
 
-/// Makes a shown window take neither focus nor clicks.
-pub fn pass_through(window: &slint::Window) {
-    // Click-through is set through winit so that it survives winit's style updates.
-    window.with_winit_window(|w| w.set_cursor_hittest(false));
+/// Makes a shown window not take the focus, even when clicked.
+pub fn keep_unfocused(window: &slint::Window) {
     let Some(hwnd) = hwnd(window) else {
         return;
     };
     unsafe {
         let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & !(WS_EX_APPWINDOW.0 as isize);
         SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_NOACTIVATE.0 as isize);
-        // Click-through makes the window layered, which is invisible until given an opacity.
-        let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA);
     }
     raise(window);
 }

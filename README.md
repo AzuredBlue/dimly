@@ -22,8 +22,9 @@ external monitors. Dimly hands its memory back to Windows a few seconds after it
 - Turn off displays from the tray menu or a hotkey.
 - The look is Material 3 Expressive, coloured from your system's accent colour and set in Google Sans
   Flex.
-- Scroll over the tray icon to adjust all shown displays. In Settings → General, you can invert
-  scrolling and move the brightness overlay from the bottom center to just above the tray icon.
+- Scroll over the tray icon to adjust all shown displays. The brightness overlay that appears has
+  sliders too: drag one or scroll over it to set that display. In Settings → General, you can invert
+  scrolling and move the overlay from the bottom center to just above the tray icon.
 - In Settings, you can start Dimly at login, hide or rename displays, and link their sliders.
   With an offset of −10, a linked slider set to 50 gives that display a value of 40.
 - Schedule: set a brightness for times of day, with a gradual fade to each; a manual change holds
