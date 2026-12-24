@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="-8.5 -8.5 17 17">
-  <!-- The sun of src/sun.rs. Plasma replaces this style with the panel's colours. -->
-  <style id="current-color-scheme" type="text/css">.ColorScheme-Text { color: #232629; }</style>
-  <g class="ColorScheme-Text" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-    <circle r="3.5"/>
-    <path d="M6.2 0H7.5M-6.2 0H-7.5M0 6.2V7.5M0-6.2V-7.5M4.38 4.38 5.3 5.3M-4.38 4.38-5.3 5.3M4.38-4.38 5.3-5.3M-4.38-4.38-5.3-5.3"/>
-  </g>
-</svg>

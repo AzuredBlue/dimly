@@ -1,14 +1,11 @@
 //! The tray icon is a StatusNotifierItem, which Plasma draws.
-use super::config::base;
 use super::window::pointer;
 use crate::platform::Rect;
 use crate::{defer, flyout, open_flyout, open_settings, osd, scroll, with_app};
 use ksni::blocking::{Handle, TrayMethods};
 use ksni::menu::{MenuItem, StandardItem};
 use std::cell::{Cell, RefCell};
-use std::path::PathBuf;
 
-const ICON: &str = "dimly-tray";
 /// A wheel notch, as Plasma counts them.
 const NOTCH: i32 = 120;
 
@@ -19,14 +16,7 @@ thread_local! {
 }
 
 pub fn show() {
-    // As a file, Plasma gives it the panel's colour.
-    let icons = base("XDG_RUNTIME_DIR", ".cache").join("dimly");
-    let _ = std::fs::create_dir_all(&icons);
-    let _ = std::fs::write(
-        icons.join(ICON).with_extension("svg"),
-        include_str!("tray.svg"),
-    );
-    let tray = Tray { icons, scrolled: 0 };
+    let tray = Tray { scrolled: 0 };
     // Plasma can start after Dimly at login, and restart.
     TRAY.set(tray.assume_sni_available(true).spawn().ok());
 }
@@ -44,8 +34,6 @@ pub fn anchor() -> Option<Rect> {
 
 /// Called on another thread.
 struct Tray {
-    /// The folder of its icon.
-    icons: PathBuf,
     /// Less than a notch, as from touchpads.
     scrolled: i32,
 }
@@ -59,12 +47,9 @@ impl ksni::Tray for Tray {
         "Dimly".into()
     }
 
+    /// From the user's icon theme, like Plasma's own.
     fn icon_name(&self) -> String {
-        ICON.into()
-    }
-
-    fn icon_theme_path(&self) -> String {
-        self.icons.to_string_lossy().into()
+        "brightness-high-symbolic".into()
     }
 
     fn activate(&mut self, x: i32, y: i32) {
