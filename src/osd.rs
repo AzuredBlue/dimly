@@ -2,7 +2,7 @@ use crate::platform::Rect;
 use crate::platform::window::{self, Popup};
 use crate::ui::{Osd, Row, Style};
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
-use slint::{ComponentHandle, ModelRc, PhysicalPosition, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, ModelRc, PhysicalPosition, SharedString, Timer, TimerMode, VecModel};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -21,12 +21,15 @@ thread_local! {
 /// Shows the rows near the bottom of the screen for a moment, without taking focus or clicks.
 /// `anchor` selects the monitor.
 pub fn show(rows: Vec<Row>, anchor: Option<Rect>, at: u32) {
+    let names: Vec<&str> = rows.iter().map(|row| row.name.as_str()).collect();
+    let names = SharedString::from(names.join("\n"));
     let rows = ModelRc::new(VecModel::from(rows));
     let updated = OPEN.with_borrow(|open| {
         let Some((ui, timer, _)) = open else {
             return false;
         };
         ui.set_rows(rows.clone());
+        ui.set_names(names.clone());
         window::raise(ui.window());
         timer.restart();
         true
@@ -39,6 +42,7 @@ pub fn show(rows: Vec<Row>, anchor: Option<Rect>, at: u32) {
     let ui = crate::ui::new_popup(Osd::new);
     crate::ui::style(ui.global::<Style>());
     ui.set_rows(rows);
+    ui.set_names(names);
     let popup = Rc::new(Popup::slide(&ui, position(&ui, anchor, at), (0, 8)));
     let p = popup.clone();
     let weak = ui.as_weak();

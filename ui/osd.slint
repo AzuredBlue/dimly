@@ -4,11 +4,13 @@ import { LevelBar } from "controls.slint";
 
 export component Osd inherits Window {
     default-font-family: "Google Sans Flex";
+    /// The name is empty for the only display.
     in property <[Row]> rows;
-    // Fixed so the size is known before the window exists and it can be created in place.
-    // Names line up in a column when there are several; a single "All" or name takes its own width.
-    property <length> name-width: 84px;
-    out property <length> osd-width: rows.length > 1 ? 280px : 240px;
+    /// The names, one per line.
+    in property <string> names <=> measure.text;
+    // Known before the window exists, so it can be created in place. Only a very long name is cut off.
+    property <length> name-width: min(measure.preferred-width, 240px);
+    out property <length> osd-width: max(rows.length > 1 ? 280px : 240px, name-width + 196px);
     out property <length> osd-height: 2 * Style.osd-pad + rows.length * Style.osd-row + (rows.length - 1) * Style.osd-gap;
     no-frame: true;
     title: "Dimly";
@@ -16,15 +18,16 @@ export component Osd inherits Window {
     height: osd-height;
     background: Style.background;
 
+    measure := Text { visible: false; }
     VerticalLayout {
         padding: Style.osd-pad;
         spacing: Style.osd-gap;
         for row in rows: HorizontalLayout {
             height: Style.osd-row;
             spacing: 12px;
-            Text {
+            if row.name != "": Text {
                 text: row.name;
-                width: root.rows.length > 1 ? root.name-width : min(self.preferred-width, root.name-width);
+                width: root.name-width;
                 color: Style.secondary;
                 overflow: elide;
                 vertical-alignment: center;

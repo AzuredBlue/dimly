@@ -607,13 +607,16 @@ fn show_osd() {
         return;
     }
     let (rows, position) = with_app(|a| {
-        let rows: Vec<Row> = a
-            .groups()
+        let groups = a.groups();
+        let rows: Vec<Row> = groups
             .iter()
             .map(|g| {
                 let mut row = a.row(g);
                 if g.len() > 1 {
                     row.name = "All".into();
+                } else if groups.len() == 1 {
+                    // There is no other display to tell it from.
+                    row.name = Default::default();
                 }
                 row
             })
