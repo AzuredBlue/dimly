@@ -1,6 +1,6 @@
 # Packages the checkout it is in: run makepkg -si here.
 pkgname=dimly
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='Set the brightness of your monitors from the tray of KDE Plasma'
 arch=(x86_64)
