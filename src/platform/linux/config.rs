@@ -1,4 +1,5 @@
 //! Starting at login and being in the menu are entries of XDG's formats.
+use super::bus;
 use std::path::PathBuf;
 
 /// `$name`, or `fallback` in the home folder.
@@ -54,12 +55,17 @@ pub fn add_to_menu() {
     let icon = include_str!("../../../packaging/linux/dimly.svg");
     let home = base("XDG_DATA_HOME", ".local/share");
     for (file, content) in [
-        (ENTRY, &*entry),
         ("icons/hicolor/scalable/apps/dimly.svg", icon),
+        (ENTRY, &*entry),
     ] {
         let path = home.join(file);
         if !std::fs::read(&path).is_ok_and(|old| old == content.as_bytes()) {
             write(path, content);
+            // Plasma may only know the icons there were when it started.
+            if let Ok(session) = bus::session() {
+                let icons = ("/KIconLoader", "org.kde.KIconLoader");
+                let _ = session.emit_signal(None::<&str>, icons.0, icons.1, "iconChanged", &0);
+            }
         }
     }
 }
