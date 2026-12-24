@@ -4,6 +4,10 @@ use std::time::Duration;
 
 slint::include_modules!();
 
+/// How long nothing has to happen before memory is given back. On Linux, D-Bus calls still wake a
+/// thread when their time limit of 5 seconds ends, which would bring parts of the program back.
+const TRIM_AFTER: Duration = Duration::from_secs(if cfg!(target_os = "linux") { 6 } else { 3 });
+
 thread_local! {
     // The attributes hook runs while a component is constructed, before its title is known.
     static CREATING_POPUP: Cell<bool> = const { Cell::new(false) };
@@ -41,7 +45,7 @@ pub fn style(style: Style) {
 /// Gives Dimly's memory pages back to the system once nothing is shown.
 pub fn trim_soon() {
     TRIM.with(|t| {
-        t.start(slint::TimerMode::SingleShot, Duration::from_secs(3), || {
+        t.start(slint::TimerMode::SingleShot, TRIM_AFTER, || {
             if crate::flyout::is_open() || crate::osd::is_open() || crate::settings::is_open() {
                 return;
             }

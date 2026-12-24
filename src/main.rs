@@ -554,6 +554,10 @@ fn on_brightness(key: usize, monitor: Option<u32>) {
         a.watch_hung();
         a.run_pending();
     });
+    // The call used parts of the program that had been given back.
+    if cfg!(target_os = "linux") {
+        ui::trim_soon();
+    }
 }
 
 /// Steps every shown row by `notches` wheel notches, clamped to 0-100.
