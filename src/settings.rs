@@ -221,7 +221,7 @@ const LOGO_SIZE: u32 = 64;
 
 /// The app logo as RGBA bytes.
 fn logo() -> Vec<u8> {
-    crate::sun::sun(LOGO_SIZE as i32, 17.0, crate::sun::LOGO)
+    crate::sun::sun(LOGO_SIZE as i32)
         .into_iter()
         .flat_map(|p| {
             let [b, g, r, a] = p.to_le_bytes();

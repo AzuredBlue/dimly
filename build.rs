@@ -38,7 +38,7 @@ fn icon(sizes: &[i32]) -> Vec<u8> {
         image.extend_from_slice(&1u16.to_le_bytes());
         image.extend_from_slice(&32u16.to_le_bytes());
         image.extend_from_slice(&[0; 24]);
-        let pixels = sun(size, 17.0, LOGO);
+        let pixels = sun(size);
         for row in pixels.chunks(size as usize).rev() {
             image.extend(row.iter().flat_map(|p| p.to_le_bytes()));
         }

@@ -395,7 +395,6 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
         WM_SETTINGCHANGE if tray::is_theme_change(lp) => {
             defer(restyle);
             theme_menu(hwnd);
-            TRAY.with_borrow(|t| t.iter().for_each(Tray::refresh));
         }
         WM_DPICHANGED => TRAY.with_borrow(|t| t.iter().for_each(Tray::refresh)),
         // Also sent when the primary display's DPI changes, while the icon still exists.

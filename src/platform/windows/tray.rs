@@ -2,7 +2,6 @@ use crate::platform::Rect;
 use std::cell::{Cell, RefCell};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{CreateBitmap, DeleteObject};
-use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
 use windows::Win32::UI::Shell::{
     NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
@@ -68,7 +67,7 @@ impl Tray {
         }
     }
 
-    /// Redraws the icon for the current taskbar theme and DPI.
+    /// Redraws the icon for the current DPI.
     pub fn refresh(&self) {
         let old = self.icon.replace(icon(self.nid.hWnd));
         unsafe {
@@ -113,11 +112,11 @@ pub fn is_theme_change(lp: LPARAM) -> bool {
     lp.0 != 0 && unsafe { PCWSTR(lp.0 as _).as_wide() == w!("ImmersiveColorSet").as_wide() }
 }
 
-/// The brightness icon for the current taskbar theme and DPI.
+/// The icon for the current DPI.
 fn icon(hwnd: HWND) -> HICON {
     unsafe {
         let size = GetSystemMetricsForDpi(SM_CXSMICON, GetDpiForWindow(hwnd));
-        let pixels = crate::sun::sun(size, 16.0, if light_taskbar() { 0 } else { 0xFFFFFF });
+        let pixels = crate::sun::sun(size);
         #[cfg(feature = "trace")]
         crate::trace::icon(size, &pixels);
         let color = CreateBitmap(size, size, 1, 32, Some(pixels.as_ptr().cast()));
@@ -134,20 +133,4 @@ fn icon(hwnd: HWND) -> HICON {
         let _ = DeleteObject(color.into());
         icon.unwrap_or_default()
     }
-}
-
-fn light_taskbar() -> bool {
-    let (mut value, mut len) = (0u32, size_of::<u32>() as u32);
-    let read = unsafe {
-        RegGetValueW(
-            HKEY_CURRENT_USER,
-            w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"),
-            w!("SystemUsesLightTheme"),
-            RRF_RT_REG_DWORD,
-            None,
-            Some((&raw mut value).cast()),
-            Some(&mut len),
-        )
-    };
-    read.is_ok() && value != 0
 }
