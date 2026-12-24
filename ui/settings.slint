@@ -394,11 +394,13 @@ export component SettingsWindow inherits Window {
     callback shortcut-pressed(string, int);
     callback shortcut-cleared(int);
     callback caption-changed();
+    callback minimize();
     out property <color> caption: Style.window;
     title: "Dimly";
     icon: root.logo;
+    no-frame: Style.linux;
     width: 800px;
-    height: 600px;
+    height: 600px + bar.height;
     background: caption;
 
     changed caption => { root.caption-changed(); }
@@ -444,7 +446,48 @@ export component SettingsWindow inherits Window {
         }
     }
 
+    // In place of the desktop's title bar.
+    bar := Rectangle {
+        y: 0;
+        height: Style.linux ? 40px : 0;
+        if Style.linux: WindowMoveArea {
+            HorizontalLayout {
+                padding-left: 24px;
+                padding-right: 8px;
+                padding-top: 8px;
+                spacing: 12px;
+                Image {
+                    source: root.logo;
+                    width: 20px;
+                }
+                Text {
+                    text: root.title;
+                    horizontal-stretch: 1;
+                    color: Style.secondary;
+                    vertical-alignment: center;
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    IconButton {
+                        width: 32px;
+                        icon: "\u{E738}";
+                        accessible-label: "Minimize";
+                        clicked => { root.minimize(); }
+                    }
+                    IconButton {
+                        width: 32px;
+                        icon: "\u{E711}";
+                        accessible-label: "Close";
+                        clicked => { root.close(); }
+                    }
+                }
+            }
+        }
+    }
+
     HorizontalLayout {
+        y: bar.height;
+        height: 600px;
         VerticalLayout {
             width: 216px;
             padding: 8px;

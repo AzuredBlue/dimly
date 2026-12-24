@@ -141,6 +141,14 @@ pub fn show(
     crate::schedule::bind(&ui);
     crate::hotkeys::bind(&ui);
     crate::apps::bind(&ui);
+    let weak = ui.as_weak();
+    ui.on_minimize(move || {
+        if let Some(ui) = weak.upgrade() {
+            // Slint does not notice that Plasma restored the window.
+            ui.window().set_minimized(false);
+            ui.window().set_minimized(true);
+        }
+    });
     ui.window().on_close_requested(|| {
         if let Some(ui) = OPEN.take() {
             crate::hotkeys::record(&ui, -1);

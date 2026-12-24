@@ -24,14 +24,14 @@ use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop};
 use wayland_protocols_plasma::shadow::client::org_kde_kwin_shadow::OrgKdeKwinShadow;
 use wayland_protocols_plasma::shadow::client::org_kde_kwin_shadow_manager::OrgKdeKwinShadowManager;
 
-/// Of a popup, as on Windows.
+/// Of a popup, as on Windows, and of the settings window.
 const RADIUS: f32 = 8.0;
 
 /// A window's buffers: the one it shows, and mostly one more, which KWin is done with.
 struct Buffers {
     shell: &'static Shell,
     surface: WlSurface,
-    round: bool,
+    _shadow: Option<Shadow>,
     buffers: RefCell<Vec<Buffer>>,
 }
 
@@ -46,15 +46,15 @@ struct Buffer {
 }
 
 /// Has Slint draw `window` into buffers of ours. Before its first frame.
-pub fn install(shell: &'static Shell, window: &slint::Window, surface: WlSurface, round: bool) {
+pub fn install(shell: &'static Shell, window: &slint::Window, surface: WlSurface) {
     let adapter = WindowInner::from_pub(window).window_adapter();
     let renderer: *const _ = adapter.renderer();
     // SAFETY: ui.rs selects Slint's Skia renderer, which is what the window gives.
     let renderer = unsafe { &*renderer.cast::<SkiaRenderer>() };
     renderer.set_surface(Box::new(SoftwareSurface::from(Buffers {
         shell,
+        _shadow: Shadow::new(shell, &surface),
         surface,
-        round,
         buffers: RefCell::default(),
     })));
 }
@@ -100,9 +100,7 @@ impl RenderBuffer for Buffers {
             &mut buffer.pixels,
         )?;
         let scale = window.scale_factor();
-        if self.round {
-            round_corners(&mut buffer.pixels, size, RADIUS * scale);
-        }
+        round_corners(&mut buffer.pixels, size, RADIUS * scale);
         buffer.free.store(false, Ordering::Relaxed);
         self.surface.attach(Some(&buffer.buffer), 0, 0);
         if let Some(changed) = changed {
@@ -191,8 +189,8 @@ fn round_corners(pixels: &mut [u8], size: PhysicalSize, radius: f32) {
     }
 }
 
-/// The shadow KWin draws around a popup.
-pub struct Shadow {
+/// The shadow KWin draws around a window.
+struct Shadow {
     shadow: OrgKdeKwinShadow,
     /// The four corners and the sides between them, which KWin stretches.
     parts: [WlBuffer; 8],
@@ -204,9 +202,9 @@ impl Shadow {
     const DROP: i32 = 4;
 
     /// Before the window's first frame.
-    pub fn new(shell: &Shell, surface: &WlSurface) -> Option<Self> {
+    fn new(shell: &Shell, surface: &WlSurface) -> Option<Self> {
         let manager = shell.shadows.as_ref()?;
-        // One image of the shadow around a popup of the least size, where the sides are 1 pixel long.
+        // One image of the shadow around a window of the least size, where the sides are 1 pixel long.
         let corner = Self::REACH + RADIUS as i32;
         let side = 2 * corner + 1;
         let pixels = (0..side).flat_map(|y| (0..side).map(move |x| (x, y)));

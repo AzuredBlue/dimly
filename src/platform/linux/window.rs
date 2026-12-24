@@ -1,6 +1,6 @@
 //! What Slint does not do for windows: Wayland lets apps neither place their windows nor keep them on
 //! top, which KWin's Plasma shell does. Positions are in KWin's logical coordinates.
-use super::buffers::{self, Shadow};
+use super::buffers;
 use super::bus;
 use super::outputs::{Output, outputs};
 use crate::platform::Rect;
@@ -37,7 +37,7 @@ pub fn popup_attributes(a: WindowAttributes) -> WindowAttributes {
 pub fn prepare(window: &slint::Window) {
     window.with_winit_window(|w| {
         let shell = Shell::get(w)?;
-        buffers::install(shell, window, shell.wl_surface(w)?, false);
+        buffers::install(shell, window, shell.wl_surface(w)?);
         Some(())
     });
 }
@@ -130,7 +130,7 @@ pub struct Popup {
     position: Cell<PhysicalPosition>,
     moved: Cell<bool>,
     /// From the window's first event until the popup closes.
-    surface: OnceCell<Option<(OrgKdePlasmaSurface, Option<Shadow>)>>,
+    surface: OnceCell<Option<OrgKdePlasmaSurface>>,
 }
 
 impl Popup {
@@ -165,15 +165,14 @@ impl Popup {
                     let shell = Shell::get(w)?;
                     let surface = shell.wl_surface(w)?;
                     let plasma = shell.surface(&surface, self.position.get(), self.role);
-                    let shadow = Shadow::new(shell, &surface);
-                    buffers::install(shell, window, surface, true);
-                    Some((plasma, shadow))
+                    buffers::install(shell, window, surface);
+                    Some(plasma)
                 })
                 .flatten()
         });
         // KWin applies the position with the next frame, which has the new size.
         if created
-            && let (WindowEvent::RedrawRequested, Some((surface, _))) = (event, surface)
+            && let (WindowEvent::RedrawRequested, Some(surface)) = (event, surface)
             && self.moved.take()
         {
             let at = self.position.get();
@@ -189,7 +188,7 @@ impl Popup {
     }
 
     pub fn stop(&self) {
-        if let Some(Some((surface, _))) = self.surface.get() {
+        if let Some(Some(surface)) = self.surface.get() {
             surface.destroy();
         }
     }
@@ -324,5 +323,5 @@ pub fn raise(_: &slint::Window) {}
 /// The taskbar takes the icon from the desktop file.
 pub fn set_taskbar_icon(_: &slint::Window, _: Icon) {}
 
-/// KWin colours title bars.
+/// The settings window draws its own title bar.
 pub fn set_caption(_: &slint::Window, _: slint::Color) {}
