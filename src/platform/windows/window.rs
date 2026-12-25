@@ -194,7 +194,7 @@ fn refresh_period() -> Option<f32> {
     };
     unsafe { DwmGetCompositionTimingInfo(HWND::default(), &mut info) }.ok()?;
     let rate = info.rateRefresh;
-    (rate.uiNumerator > 0).then(|| rate.uiDenominator as f32 / rate.uiNumerator as f32)
+    (rate.uiNumerator > 0).then_some(rate.uiDenominator as f32 / rate.uiNumerator as f32)
 }
 
 /// The work area and DPI scale of the monitor holding the tray icon.
