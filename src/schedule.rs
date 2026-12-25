@@ -70,6 +70,9 @@ impl App {
         for e in &mut self.entries {
             e.held_at = None;
         }
+        for (_, held_at) in self.known.values_mut() {
+            *held_at = None;
+        }
         self.reschedule();
     }
 

@@ -80,6 +80,9 @@ struct Panel {
 struct App {
     entries: Vec<Entry>,
     unsent: HashMap<String, u32>,
+    /// The `value` and `held_at` of displays by id, also of those gone: some monitors disconnect
+    /// while they are off.
+    known: HashMap<String, (Option<u32>, Option<i64>)>,
     config: Config,
     /// The linked slider, which each linked display follows shifted by its offset.
     linked_value: Option<u32>,
@@ -690,18 +693,22 @@ fn enumerate() -> (Vec<display::Display>, bool) {
 }
 
 /// One entry per display, with a new worker and key; slider values and holds are kept by id from
-/// `old`.
-fn entries(displays: Vec<display::Display>, old: &[Entry]) -> Vec<Entry> {
+/// `known`, and failures from `old`.
+fn entries(
+    displays: Vec<display::Display>,
+    old: &[Entry],
+    known: &HashMap<String, (Option<u32>, Option<i64>)>,
+) -> Vec<Entry> {
     displays
         .into_iter()
         .map(|d| {
             let key = NEXT_KEY.replace(NEXT_KEY.get() + 1);
-            let old = old.iter().find(|e| e.id == d.id);
+            let (value, held_at) = known.get(&d.id).copied().unwrap_or_default();
             Entry {
                 key,
-                value: old.and_then(|e| e.value),
-                held_at: old.and_then(|e| e.held_at),
-                failed: old.is_some_and(|e| e.failed),
+                value,
+                held_at,
+                failed: old.iter().any(|e| e.id == d.id && e.failed),
                 controls: d.backend.has_controls(),
                 monitor: d.monitor,
                 id: d.id,
@@ -742,7 +749,9 @@ fn rebuild(displays: Vec<display::Display>, complete: bool) {
     let (size_changed, panel) = with_app(|a| {
         let old_groups = std::mem::take(&mut a.groups);
         let old = std::mem::take(&mut a.entries);
-        a.entries = entries(displays, &old);
+        let kept = old.iter().map(|e| (e.id.clone(), (e.value, e.held_at)));
+        a.known.extend(kept);
+        a.entries = entries(displays, &old, &a.known);
         a.restore();
         let mut size_changed = false;
         if let Some(rows) = &a.rows {
@@ -838,7 +847,7 @@ fn main() {
     ENUMERATED_AT.set(Some(Instant::now()));
     let (displays, complete) = enumerate();
     COMPLETE.set(Some(complete));
-    let entries = entries(displays, &[]);
+    let entries = entries(displays, &[], &HashMap::new());
     let config = Config::load();
     hotkeys::register(&config.hotkeys);
     platform::hotkeys::take_brightness_keys(true);
@@ -846,6 +855,7 @@ fn main() {
     APP.set(Some(App {
         entries,
         unsent: HashMap::new(),
+        known: HashMap::new(),
         config,
         linked_value: None,
         rows: None,
