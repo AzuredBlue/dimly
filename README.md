@@ -120,10 +120,10 @@ chmod +x dimly-linux-x86_64
 ./dimly-linux-x86_64
 ```
 
-It adds itself to the application menu, in `~/.local/share/applications/dimly.desktop` and
-`~/.local/share/icons/hicolor/scalable/apps/dimly.svg`. To update, exit Dimly, replace the file and
-run it again. To uninstall, turn off **Start at login**, exit Dimly, and delete the executable, those
-two files and `~/.config/dimly`.
+It adds itself to the application menu, in `~/.local/share/applications/dimly.desktop`, and its icons
+`dimly.svg` and `dimlytray.svg` to `~/.local/share/icons/hicolor/scalable/apps`. To update, exit
+Dimly, replace the file and run it again. To uninstall, turn off **Start at login**, exit Dimly, and
+delete the executable, those three files and `~/.config/dimly`.
 
 On Arch Linux and its derivatives, you can instead build and install a package from a checkout:
 

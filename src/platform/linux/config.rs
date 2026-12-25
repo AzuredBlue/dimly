@@ -39,7 +39,8 @@ pub fn set_autostart(on: bool) {
 }
 
 /// Adds Dimly to the menu unless a package did. The settings window's icon comes from there, and
-/// before Plasma 6.8 also Dimly's access to KWin's window list.
+/// before Plasma 6.8 also Dimly's access to KWin's window list. The tray icon is added too, as
+/// Plasma's tray settings only look for it in the icon theme.
 pub fn add_to_menu() {
     const ENTRY: &str = "applications/dimly.desktop";
     let shared = std::env::var_os("XDG_DATA_DIRS").filter(|dirs| !dirs.is_empty());
@@ -53,9 +54,11 @@ pub fn add_to_menu() {
     let entry = include_str!("../../../packaging/linux/dimly.desktop")
         .replace("Exec=/usr/bin/dimly", &exec(&exe.to_string_lossy()));
     let icon = include_str!("../../../packaging/linux/dimly.svg");
+    let tray = include_str!("tray.svg");
     let home = base("XDG_DATA_HOME", ".local/share");
     for (file, content) in [
         ("icons/hicolor/scalable/apps/dimly.svg", icon),
+        ("icons/hicolor/scalable/apps/dimlytray.svg", tray),
         (ENTRY, &*entry),
     ] {
         let path = home.join(file);
