@@ -133,14 +133,14 @@ impl App {
                     m => Some(d * DAY + i64::from(m) * MINUTE),
                 };
                 if let Some(time) = time {
-                    events.push((time, index));
+                    events.push((time, point.time, index));
                 }
             }
         }
         events.sort_unstable();
         events.dedup_by_key(|e| e.0);
         let mut last = None;
-        for (time, index) in events {
+        for (time, _, index) in events {
             let start = time - i64::from(self.config.transition) * MINUTE;
             let window = last.map_or(start, |p: Occurrence| p.time.max(start));
             let event = Occurrence {
@@ -229,7 +229,8 @@ impl App {
                         let step = (length / 10).clamp(100, STEP);
                         wake = wake.min(now + (length / delta.abs()).max(step));
                     }
-                    (from as i64 + delta * (now - start) / length) as u32
+                    // The clock may just have been set back.
+                    (from as i64 + delta * (now - start).max(0) / length) as u32
                 }
                 None => {
                     wake = wake.min(now + ((fade.end - now) / 10).clamp(100, STEP));
