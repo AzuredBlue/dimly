@@ -44,7 +44,7 @@ impl App {
     }
 
     /// Makes a change to what is held, then sends the displays whose level it changed.
-    fn rehold(&mut self, change: impl FnOnce(&mut Self)) {
+    pub fn rehold(&mut self, change: impl FnOnce(&mut Self)) {
         let before: Vec<_> = (0..self.entries.len()).map(|i| self.held(i)).collect();
         change(self);
         for (i, before) in before.into_iter().enumerate() {
@@ -111,6 +111,7 @@ pub fn bind(ui: &SettingsWindow) {
                 rule.1 = level.clamp(0, 100) as u32;
             }
             a.config.save();
+            a.hold_front();
         })
     });
     let weak = ui.as_weak();

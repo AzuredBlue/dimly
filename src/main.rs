@@ -138,6 +138,10 @@ impl App {
         let dead = |i: usize| self.entries[i].failed && gave_up();
         let value = match group {
             [i] => self.held(*i).or(self.entries[*i].value),
+            // Held together, they change from the level they are held at.
+            [i, ..] if group.iter().all(|&i| self.held(i).is_some()) => {
+                self.held(*i).map(|v| shift(v, -self.prefs(*i).offset))
+            }
             _ => self.linked_value.or_else(|| {
                 group.iter().find_map(|&i| {
                     let v = self.entries[i].value?;
@@ -231,6 +235,17 @@ impl App {
                 self.set(i, v);
             }
         }
+    }
+
+    /// Before Dimly quits, gives the displays back the levels that idle dimming and the app in front
+    /// keep them from. Returns whether there were any.
+    fn release(&mut self) -> bool {
+        let kept = self.idle.dimmed || self.app_hold.is_some();
+        if self.idle.dimmed {
+            self.reset_idle();
+        }
+        self.rehold(|a| a.app_hold = None);
+        kept
     }
 
     /// Sends display `i` its current value again, after its range or offset changed.
@@ -899,8 +914,7 @@ fn main() {
     // Fails on Linux when the compositor goes away, as at logout.
     let _ = slint::run_event_loop_until_quit();
     with_app(|a| {
-        if a.idle.dimmed {
-            a.reset_idle();
+        if a.release() {
             let until = Instant::now() + Duration::from_secs(1);
             while Instant::now() < until && a.entries.iter().any(|e| e.worker.busy_for().is_some())
             {
