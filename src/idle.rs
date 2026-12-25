@@ -26,7 +26,7 @@ impl App {
         for i in 0..self.entries.len() {
             if let Some(value) = self.entries[i].value
                 && !self.prefs(i).hidden
-                && value > self.config.idle_level
+                && self.held(i).unwrap_or(value) > self.config.idle_level
             {
                 self.set(i, value);
             }
