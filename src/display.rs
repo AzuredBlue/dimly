@@ -56,7 +56,9 @@ pub fn inputs(capabilities: &str) -> Vec<u32> {
                 // Some monitors leave out the spaces.
                 let digits: Vec<u8> = list.bytes().filter(u8::is_ascii_hexdigit).collect();
                 return digits
-                    .chunks_exact(2)
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
                     .filter_map(|d| u32::from_str_radix(std::str::from_utf8(d).ok()?, 16).ok())
                     .collect();
             }

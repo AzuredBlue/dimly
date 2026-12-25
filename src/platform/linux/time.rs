@@ -17,7 +17,10 @@ pub fn watch(changed: fn()) {
     std::thread::spawn(move || {
         // SAFETY: plain calls on a descriptor only this thread has.
         let timer = unsafe { libc::timerfd_create(libc::CLOCK_REALTIME, libc::TFD_CLOEXEC) };
-        while timer >= 0 {
+        if timer < 0 {
+            return;
+        }
+        loop {
             let now = unsafe { libc::time(std::ptr::null_mut()) };
             let next = next_change(now);
             let mut at: libc::itimerspec = unsafe { std::mem::zeroed() };
