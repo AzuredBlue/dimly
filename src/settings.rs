@@ -31,6 +31,10 @@ pub fn set_linked(linked: bool) {
     OPEN.with_borrow(|w| w.iter().for_each(|ui| ui.set_linked(linked)));
 }
 
+pub fn set_linkable(linkable: bool) {
+    OPEN.with_borrow(|w| w.iter().for_each(|ui| ui.set_linkable(linkable)));
+}
+
 /// Shows a display's contrast and volume, once read, on the Displays page.
 pub fn set_controls(id: &str, c: &Controls) {
     OPEN.with_borrow(|w| {
@@ -50,6 +54,7 @@ pub fn set_controls(id: &str, c: &Controls) {
 }
 
 pub struct Preferences {
+    pub linkable: bool,
     pub linked: bool,
     pub step: u32,
     pub invert_scroll: bool,
@@ -106,6 +111,7 @@ pub fn show(
             a.config.save();
         });
     });
+    ui.set_linkable(prefs.linkable);
     ui.set_linked(prefs.linked);
     ui.set_step(prefs.step as i32);
     ui.set_osd_position(prefs.osd_position as i32);

@@ -338,6 +338,8 @@ export component SettingsWindow inherits Window {
     in property <string> version;
     in-out property <int> page;
     in-out property <bool> autostart;
+    /// More than one display is shown, so they can be linked.
+    in property <bool> linkable;
     in-out property <bool> linked;
     in-out property <int> step;
     in-out property <bool> invert-scroll;
@@ -526,7 +528,7 @@ export component SettingsWindow inherits Window {
                     }
                 }
             }
-            Card {
+            if root.linkable: Card {
                 Setting {
                     icon: "\u{E71B}";
                     title: "Link displays";

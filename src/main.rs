@@ -124,6 +124,12 @@ impl App {
         shown.into_iter().map(|i| vec![i]).collect()
     }
 
+    /// Whether more than one display is shown, so they can be linked.
+    fn linkable(&self) -> bool {
+        let shown = (0..self.entries.len()).filter(|&i| !self.prefs(i).hidden);
+        shown.count() > 1
+    }
+
     fn ids(&self, group: &[usize]) -> Vec<String> {
         group.iter().map(|&i| self.entries[i].id.clone()).collect()
     }
@@ -170,9 +176,8 @@ impl App {
 
     fn show_quick(&self) {
         if self.rows.is_some() {
-            let shown = (0..self.entries.len()).filter(|&i| !self.prefs(i).hidden);
             flyout::set_quick(Quick {
-                link: shown.count() > 1,
+                link: self.linkable(),
                 linked: self.config.linked,
                 refreshing: COMPLETE.get().is_none(),
                 resume: self.off_schedule(),
@@ -436,6 +441,7 @@ fn open_settings() {
             displays,
             ids,
             settings::Preferences {
+                linkable: a.linkable(),
                 linked: a.config.linked,
                 step: a.config.step,
                 invert_scroll: a.config.invert_scroll,
@@ -474,6 +480,7 @@ fn open_settings() {
                 if moved && let Some(i) = a.entries.iter().position(|e| &e.id == id) {
                     a.reapply(i);
                 }
+                settings::set_linkable(a.linkable());
                 a.schedule_changed();
             })
         },
@@ -730,6 +737,7 @@ fn rebuild(displays: Vec<display::Display>, complete: bool) {
         // Its displays have new workers, which the open panel does not hear from.
         let panel = a.panel.take().is_some();
         a.watch_hung();
+        settings::set_linkable(a.linkable());
         a.displays_changed();
         #[cfg(feature = "trace")]
         trace::event(&format!(
