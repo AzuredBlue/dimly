@@ -130,7 +130,9 @@ fn media_active() -> windows::core::Result<bool> {
     };
     let sessions = Manager::RequestAsync()?.join()?.GetSessions()?;
     for session in sessions {
-        if session.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing {
+        // A player that fails to answer does not hide the others.
+        let status = session.GetPlaybackInfo().and_then(|i| i.PlaybackStatus());
+        if status.is_ok_and(|s| s == Status::Playing) {
             return Ok(true);
         }
     }
