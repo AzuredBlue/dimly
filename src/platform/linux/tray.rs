@@ -10,8 +10,6 @@ use std::path::PathBuf;
 
 /// Without a dash: Plasma would cut the name there and find the app's logo first.
 const ICON: &str = "dimlytray";
-/// A wheel notch, as Plasma counts them.
-const NOTCH: i32 = 120;
 
 thread_local! {
     static TRAY: RefCell<Option<Handle<Tray>>> = const { RefCell::new(None) };
@@ -77,9 +75,7 @@ impl ksni::Tray for Tray {
         #[cfg(feature = "trace")]
         crate::trace::event(&format!("tray scroll {delta} {orientation:?}"));
         if orientation == ksni::Orientation::Vertical {
-            self.scrolled += delta;
-            let notches = self.scrolled / NOTCH;
-            self.scrolled %= NOTCH;
+            let notches = crate::notches(&mut self.scrolled, delta);
             if notches != 0 {
                 defer(move || {
                     if !osd::is_open() {

@@ -61,6 +61,8 @@ thread_local! {
     static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
     /// The wheel hook, and the tray icon rect it was installed for.
     static HOOK: Cell<Option<(HHOOK, RECT)>> = const { Cell::new(None) };
+    /// Less than a wheel notch over the tray icon.
+    static SCROLLED: Cell<i32> = const { Cell::new(0) };
 }
 
 /// Prepares the process and its hidden window. Returns false if Dimly is already running, after
@@ -360,7 +362,14 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
             return unsafe { DefWindowProcW(hwnd, msg, wp, lp) };
         }
         WM_OPEN => defer(open_flyout),
-        WM_WHEEL => scroll(wp.0 as u16 as i16 as i32 / WHEEL_DELTA as i32),
+        WM_WHEEL => {
+            let mut rest = SCROLLED.get();
+            let notches = crate::notches(&mut rest, wp.0 as u16 as i16 as i32);
+            SCROLLED.set(rest);
+            if notches != 0 {
+                scroll(notches);
+            }
+        }
         // Both deferred: they can arrive while the app is borrowed.
         WM_COPYDATA => {
             if let Some(command) = unsafe { receive(lp) } {
