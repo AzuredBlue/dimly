@@ -4,6 +4,7 @@ use super::outputs::{Edid, Output, outputs};
 use super::{bus, ddc};
 use crate::display::{Brightness, Controls, Display, Result};
 use crate::with_app;
+use std::cmp::Reverse;
 
 const SERVICE: &str = "org.kde.ScreenBrightness";
 const PATH: &str = "/org/kde/ScreenBrightness";
@@ -174,10 +175,13 @@ fn assign<'a>(displays: &[(String, bool)], monitors: &'a [Monitor]) -> Vec<Optio
     let mut found: Vec<Option<&Monitor>> = displays
         .iter()
         .map(|(label, internal)| {
-            let i = free.iter().position(|m| {
+            let fits = |m: &Monitor| {
                 m.internal == *internal
                     && (*internal || !m.name.is_empty() && label.contains(&m.name))
-            })?;
+            };
+            // The first with the longest name, as P2419H is also in P2419HC.
+            let fitting = (0..free.len()).filter(|&i| fits(free[i]));
+            let i = fitting.min_by_key(|&i| Reverse(free[i].name.len()))?;
             Some(free.remove(i))
         })
         .collect();
@@ -234,6 +238,16 @@ mod tests {
         let monitors = [monitor("DP-2", "A", "1"), monitor("DP-1", "A", "1")];
         let displays = [("X A", false), ("X A", false)];
         assert_eq!(ids(&displays, &monitors), ["ABC1@DP-2", "ABC1@DP-1"]);
+    }
+
+    #[test]
+    fn names_within_names() {
+        let monitors = [
+            monitor("DP-1", "DELL P2419H", "1"),
+            monitor("DP-2", "DELL P2419HC", "2"),
+        ];
+        // The first one's brightness cannot be changed.
+        assert_eq!(ids(&[("DELL P2419HC", false)], &monitors), ["ABC12#2"]);
     }
 
     #[test]
