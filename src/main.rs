@@ -13,6 +13,8 @@ mod schedule;
 mod settings;
 mod solar;
 mod sun;
+#[cfg(test)]
+mod tests;
 #[cfg(feature = "trace")]
 mod trace;
 mod ui;

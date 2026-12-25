@@ -502,3 +502,27 @@ pub fn now() -> i64 {
     }
     crate::platform::time::now()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fixed_times_win_ties_with_the_sun() {
+        crate::tests::start(&[]);
+        with_app(|a| {
+            let city = crate::solar::find("2950159").unwrap();
+            let sunrise = city.local_time(20_625, SUNRISE).unwrap();
+            let point = |time| Point {
+                time,
+                values: Vec::new(),
+            };
+            // The fixed time was added after sunrise.
+            let fixed = (sunrise.rem_euclid(DAY) / MINUTE) as u32;
+            a.config.city = Some(city);
+            a.config.schedule = vec![point(SUNRISE), point(fixed)];
+            let next = a.around(sunrise - 1).1.unwrap();
+            assert_eq!((next.time, next.index), (sunrise, 1));
+        });
+    }
+}

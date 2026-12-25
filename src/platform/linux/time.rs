@@ -71,8 +71,7 @@ unsafe extern "C" {
 mod tests {
     #[test]
     fn daylight_saving() {
-        // The only test that uses the time zone.
-        unsafe { std::env::set_var("TZ", "Europe/Berlin") };
+        crate::tests::set_time_zone();
         let hours = |utc: i64| (super::to_local(utc * 1000).unwrap() / 1000 - utc) / 3600;
         // Around 29 March and 25 October 2026, 01:00 UTC.
         assert_eq!(hours(1_774_745_999), 1);
