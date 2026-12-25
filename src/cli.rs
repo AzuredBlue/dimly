@@ -183,7 +183,8 @@ impl App {
             Some(n) => self.groups().into_iter().nth(n - 1).into_iter().collect(),
             None => self.groups(),
         };
-        let mut waiting = false;
+        // As right after login, when the displays have not been found yet.
+        let mut waiting = groups.is_empty() && crate::COMPLETE.get() != Some(true);
         for group in groups {
             if group
                 .iter()
