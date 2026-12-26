@@ -67,6 +67,9 @@ pub fn bind(ui: &crate::ui::SettingsWindow) {
             a.config.idle_level = level.clamp(0, 100) as u32;
             a.config.save();
             a.reset_idle();
+            if !on {
+                platform::idle::stop();
+            }
         })
     });
 }
