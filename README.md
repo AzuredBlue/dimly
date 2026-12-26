@@ -24,7 +24,8 @@ external monitors. Dimly hands its memory back to Windows a few seconds after it
   Flex.
 - Scroll over the tray icon to adjust all shown displays. The brightness overlay that appears has
   sliders too: drag one or scroll over it to set that display. In Settings → General, you can invert
-  scrolling and move the overlay from the bottom center to just above the tray icon.
+  scrolling and move the overlay from the bottom center to the middle of the screen or just above the
+  tray icon.
 - In Settings, you can start Dimly at login, hide or rename displays, and link their sliders.
   With an offset of −10, a linked slider set to 50 gives that display a value of 40.
 - Schedule: set a brightness for times of day, with a gradual fade to each; a manual change holds
@@ -65,7 +66,7 @@ licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Estima
 `--list` prints each visible row's number, name and current brightness, separated by tabs.
 `--get` prints just the brightness, one value per row. Both read the monitors directly
 without launching the tray app. A failed read prints `unavailable`. Exit code 1 means invalid
-arguments, and 2 means no matching row or an unsuccessful query.
+arguments, and 2 means no matching row or, for `--get`, a failed read.
 
 ```powershell
 .\dimly.exe --list | Out-Host
