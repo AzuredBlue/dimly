@@ -21,6 +21,20 @@ component FocusRing {
     }
 }
 
+/// Space or Return, for a control that has the keyboard.
+component ActionKeys inherits FocusScope {
+    callback activated();
+    x: 0;
+    width: 0;
+    key-pressed(event) => {
+        if event.text == Key.Space || event.text == Key.Return {
+            root.activated();
+            return accept;
+        }
+        reject
+    }
+}
+
 /// It is round at rest, squarer while pressed, and the gear turns on hover.
 export component SettingsButton inherits TouchArea {
     width: 40px;
@@ -48,7 +62,6 @@ component ExpressiveSlider {
     in property <bool> enabled: true;
     in property <length> track: 40px;
     in property <bool> icon: true;
-    in property <bool> focused;
     in property <float> minimum: 0;
     in property <float> maximum: 100;
     in-out property <float> value;
@@ -67,8 +80,16 @@ component ExpressiveSlider {
     property <length> inactive-start: root.cx + root.handle-width / 2 + root.gap;
     min-height: root.track + 12px;
     opacity: root.enabled ? 1 : 0.38;
+    accessible-role: slider;
+    accessible-value: round(root.value);
+    accessible-value-minimum: root.minimum;
+    accessible-value-maximum: root.maximum;
+    accessible-value-step: 1;
+    accessible-action-increment => { root.step(1); }
+    accessible-action-decrement => { root.step(-1); }
+    forward-focus: fs;
 
-    public function step(by: int) {
+    function step(by: int) {
         root.set(root.value + by);
         root.released();
     }
@@ -131,7 +152,7 @@ component ExpressiveSlider {
         height: root.track + 12px;
         border-radius: root.handle-width / 2;
         background: Style.primary;
-        if root.focused: FocusRing { radius: 2px; }
+        if fs.has-focus: FocusRing { radius: 2px; }
     }
 
     ta := TouchArea {
@@ -148,6 +169,30 @@ component ExpressiveSlider {
             if self.pressed {
                 root.set(root.minimum + (self.mouse-x - 2px) / root.travel * (root.maximum - root.minimum));
             }
+        }
+    }
+    fs := FocusScope {
+        x: 0;
+        width: 0;
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == Key.RightArrow || event.text == Key.UpArrow {
+                root.step(1);
+            } else if event.text == Key.LeftArrow || event.text == Key.DownArrow {
+                root.step(-1);
+            } else if event.text == Key.PageUp {
+                root.step(10);
+            } else if event.text == Key.PageDown {
+                root.step(-10);
+            } else if event.text == Key.Home {
+                root.step(-100);
+            } else if event.text == Key.End {
+                root.step(100);
+            } else {
+                return reject;
+            }
+            accept
         }
     }
 }
@@ -184,46 +229,14 @@ export component LevelSlider {
             root.value = clamp(round(root.value) + notches * root.step, 0, 100);
             root.changed(root.value);
         }
-        FocusScope {
+        ExpressiveSlider {
             width: 100%;
             height: 100%;
             enabled: root.enabled;
-            focus-on-click: false;
-            accessible-role: slider;
-            accessible-value: round(root.value);
-            accessible-value-minimum: 0;
-            accessible-value-maximum: 100;
-            accessible-value-step: 1;
-            accessible-action-increment => { expressive.step(1); }
-            accessible-action-decrement => { expressive.step(-1); }
-            key-pressed(event) => {
-                if event.text == Key.RightArrow || event.text == Key.UpArrow {
-                    expressive.step(1);
-                } else if event.text == Key.LeftArrow || event.text == Key.DownArrow {
-                    expressive.step(-1);
-                } else if event.text == Key.PageUp {
-                    expressive.step(10);
-                } else if event.text == Key.PageDown {
-                    expressive.step(-10);
-                } else if event.text == Key.Home {
-                    expressive.step(-100);
-                } else if event.text == Key.End {
-                    expressive.step(100);
-                } else {
-                    return reject;
-                }
-                accept
-            }
-            expressive := ExpressiveSlider {
-                width: 100%;
-                height: 100%;
-                enabled: root.enabled;
-                track: root.track;
-                icon: root.icon;
-                focused: parent.has-focus;
-                value <=> root.value;
-                changed(v) => { root.changed(v); }
-            }
+            track: root.track;
+            icon: root.icon;
+            value <=> root.value;
+            changed(v) => { root.changed(v); }
         }
     }
 }
@@ -294,7 +307,6 @@ export component RowIcon {
 
 /// An on/off switch with a handle that grows and shows a check.
 export component Toggle {
-    in property <bool> enabled: true;
     in-out property <bool> checked;
     callback toggled;
     min-width: 52px;
@@ -302,18 +314,14 @@ export component Toggle {
     horizontal-stretch: 0;
     vertical-stretch: 0;
     accessible-role: switch;
-    accessible-enabled: root.enabled;
     accessible-checkable: true;
     accessible-checked: root.checked;
     accessible-action-default => { root.toggle(); }
     forward-focus: fs;
-    opacity: root.enabled ? 1 : 0.38;
 
     function toggle() {
-        if root.enabled {
-            root.checked = !root.checked;
-            root.toggled();
-        }
+        root.checked = !root.checked;
+        root.toggled();
     }
 
     track := Rectangle {
@@ -348,20 +356,10 @@ export component Toggle {
         }
     }
     ta := TouchArea {
-        enabled: root.enabled;
         clicked => { root.toggle(); }
     }
-    fs := FocusScope {
-        x: 0;
-        width: 0;
-        enabled: root.enabled;
-        key-pressed(event) => {
-            if event.text == Key.Space || event.text == Key.Return {
-                root.toggle();
-                return accept;
-            }
-            reject
-        }
+    fs := ActionKeys {
+        activated => { root.toggle(); }
     }
 }
 
@@ -469,16 +467,8 @@ export component PushButton inherits Rectangle {
     ta := TouchArea {
         clicked => { root.clicked(); }
     }
-    fs := FocusScope {
-        x: 0;
-        width: 0;
-        key-pressed(event) => {
-            if event.text == Key.Space || event.text == Key.Return {
-                root.clicked();
-                return accept;
-            }
-            reject
-        }
+    fs := ActionKeys {
+        activated => { root.clicked(); }
     }
     if fs.has-focus: FocusRing { radius: root.border-radius; }
 }
@@ -508,16 +498,8 @@ export component ListButton inherits VerticalLayout {
         ta := TouchArea {
             clicked => { root.clicked(); }
         }
-        fs := FocusScope {
-            x: 0;
-            width: 0;
-            key-pressed(event) => {
-                if event.text == Key.Space || event.text == Key.Return {
-                    root.clicked();
-                    return accept;
-                }
-                reject
-            }
+        fs := ActionKeys {
+            activated => { root.clicked(); }
         }
         if fs.has-focus: Rectangle {
             border-width: 2px;
@@ -538,22 +520,13 @@ export component IconButton inherits TouchArea {
         animate border-radius { duration: 300ms; easing: ease-out-back; }
         background: root.pressed ? Style.pressed : root.has-hover ? Style.hover : transparent;
     }
-    Text {
+    Icon {
         text: root.icon;
-        font-family: Style.icons;
         font-size: 20px;
         color: Style.secondary;
     }
-    FocusScope {
-        x: 0;
-        width: 0;
-        key-pressed(event) => {
-            if event.text == Key.Space || event.text == Key.Return {
-                root.clicked();
-                return accept;
-            }
-            reject
-        }
+    ActionKeys {
+        activated => { root.clicked(); }
         if self.has-focus: FocusRing {
             x: 0;
             width: root.width;
@@ -592,14 +565,11 @@ export component NavItem inherits Rectangle {
     HorizontalLayout {
         padding-left: 16px;
         spacing: 12px;
-        Text {
+        Icon {
             text: root.icon;
-            font-family: Style.icons;
             font-size: 18px;
             width: 20px;
             color: root.selected ? Style.on-secondary-container : Style.secondary;
-            horizontal-alignment: center;
-            vertical-alignment: center;
         }
         Text {
             text: root.label;
@@ -608,16 +578,8 @@ export component NavItem inherits Rectangle {
             vertical-alignment: center;
         }
     }
-    FocusScope {
-        x: 0;
-        width: 0;
-        key-pressed(event) => {
-            if event.text == Key.Space || event.text == Key.Return {
-                root.clicked();
-                return accept;
-            }
-            reject
-        }
+    ActionKeys {
+        activated => { root.clicked(); }
         if self.has-focus: FocusRing {
             x: 0;
             width: root.width;
@@ -665,11 +627,15 @@ component StepButton inherits TouchArea {
     }
 }
 
-component Stepper {
+/// A number with typed entry, between round − and + buttons.
+export component NumberBox {
     in property <int> minimum;
     in property <int> maximum: 100;
     in-out property <int> value;
     callback edited(int);
+    min-height: 40px;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
     accessible-role: spinbox;
     accessible-value: root.value;
     accessible-value-minimum: root.minimum;
@@ -680,7 +646,7 @@ component Stepper {
     accessible-action-set-value(v) => { if v.is-float() { root.set(v.to-float()); } }
     forward-focus: input;
 
-    public function set(v: int) {
+    function set(v: int) {
         let n = clamp(v, root.minimum, root.maximum);
         if n != root.value {
             root.value = n;
@@ -695,89 +661,70 @@ component Stepper {
         }
     }
 
-    HorizontalLayout {
-        VerticalLayout {
-            alignment: center;
-            StepButton {
-                icon: "\u{E738}";
-                enabled: root.value > root.minimum;
-                step(n) => { root.set(root.value - n); }
-            }
-        }
-        FocusScope {
-            focus-on-click: false;
-            focus-on-tab-navigation: false;
-            horizontal-stretch: 1;
-            capture-key-pressed(event) => {
-                if event.text == Key.UpArrow {
-                    root.set(root.value + 1);
-                    return accept;
-                }
-                if event.text == Key.DownArrow {
-                    root.set(root.value - 1);
-                    return accept;
-                }
-                reject
-            }
-            input := TextInput {
-                text: root.value;
-                input-type: number;
-                accessible-role: none;
-                single-line: true;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                color: Style.primary;
-                font-weight: 700;
-                selection-background-color: Style.primary.with-alpha(0.3);
-                selection-foreground-color: Style.text;
-                edited => {
-                    if self.text.is-float() {
-                        let n = self.text.to-float();
-                        if n >= root.minimum && n <= root.maximum && n != root.value {
-                            root.value = n;
-                            root.edited(n);
-                        }
-                    }
-                }
-                accepted => { root.set(self.text.is-float() ? self.text.to-float() : root.value); }
-                changed has-focus => {
-                    if !self.has-focus {
-                        root.set(self.text.is-float() ? self.text.to-float() : root.value);
-                    }
-                }
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            StepButton {
-                icon: "\u{E710}";
-                enabled: root.value < root.maximum;
-                step(n) => { root.set(root.value + n); }
-            }
-        }
-    }
-}
-
-/// A number with typed entry, between round − and + buttons.
-export component NumberBox {
-    in property <int> minimum;
-    in property <int> maximum: 100;
-    in-out property <int> value;
-    callback edited(int);
-    min-height: 40px;
-    horizontal-stretch: 1;
-    vertical-stretch: 0;
     WheelArea {
         width: 100%;
         height: 100%;
-        turned(notches) => { stepper.set(root.value + notches); }
-        stepper := Stepper {
-            width: 100%;
-            height: 100%;
-            minimum: root.minimum;
-            maximum: root.maximum;
-            value <=> root.value;
-            edited(v) => { root.edited(v); }
+        turned(notches) => { root.set(root.value + notches); }
+        HorizontalLayout {
+            VerticalLayout {
+                alignment: center;
+                StepButton {
+                    icon: "\u{E738}";
+                    enabled: root.value > root.minimum;
+                    step(n) => { root.set(root.value - n); }
+                }
+            }
+            FocusScope {
+                focus-on-click: false;
+                focus-on-tab-navigation: false;
+                horizontal-stretch: 1;
+                capture-key-pressed(event) => {
+                    if event.text == Key.UpArrow {
+                        root.set(root.value + 1);
+                        return accept;
+                    }
+                    if event.text == Key.DownArrow {
+                        root.set(root.value - 1);
+                        return accept;
+                    }
+                    reject
+                }
+                input := TextInput {
+                    text: root.value;
+                    input-type: number;
+                    accessible-role: none;
+                    single-line: true;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    color: Style.primary;
+                    font-weight: 700;
+                    selection-background-color: Style.primary.with-alpha(0.3);
+                    selection-foreground-color: Style.text;
+                    edited => {
+                        if self.text.is-float() {
+                            let n = self.text.to-float();
+                            if n >= root.minimum && n <= root.maximum && n != root.value {
+                                root.value = n;
+                                root.edited(n);
+                            }
+                        }
+                    }
+                    accepted => { root.set(self.text.is-float() ? self.text.to-float() : root.value); }
+                    changed has-focus => {
+                        if !self.has-focus {
+                            root.set(self.text.is-float() ? self.text.to-float() : root.value);
+                        }
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                StepButton {
+                    icon: "\u{E710}";
+                    enabled: root.value < root.maximum;
+                    step(n) => { root.set(root.value + n); }
+                }
+            }
         }
     }
 }
@@ -1007,50 +954,11 @@ export component TextField inherits Rectangle {
 }
 
 /// A value slider: the small M3 Expressive slider.
-export component ValueSlider {
-    in property <float> minimum;
-    in property <float> maximum: 100;
-    in-out property <float> value;
-    callback changed(float);
-    callback released(float);
-    min-height: 28px;
+export component ValueSlider inherits ExpressiveSlider {
+    track: 16px;
+    icon: false;
     horizontal-stretch: 1;
     vertical-stretch: 0;
-    FocusScope {
-        width: 100%;
-        height: 100%;
-        focus-on-click: false;
-        accessible-role: slider;
-        accessible-value: round(root.value);
-        accessible-value-minimum: root.minimum;
-        accessible-value-maximum: root.maximum;
-        accessible-value-step: 1;
-        accessible-action-increment => { expressive.step(1); }
-        accessible-action-decrement => { expressive.step(-1); }
-        key-pressed(event) => {
-            if event.text == Key.RightArrow || event.text == Key.UpArrow {
-                expressive.step(1);
-                return accept;
-            }
-            if event.text == Key.LeftArrow || event.text == Key.DownArrow {
-                expressive.step(-1);
-                return accept;
-            }
-            reject
-        }
-        expressive := ExpressiveSlider {
-            width: 100%;
-            height: 100%;
-            track: 16px;
-            icon: false;
-            focused: parent.has-focus;
-            minimum: root.minimum;
-            maximum: root.maximum;
-            value <=> root.value;
-            changed(v) => { root.changed(v); }
-            released => { root.released(root.value); }
-        }
-    }
 }
 
 /// Picks a range: an M3 Expressive range slider.

@@ -216,8 +216,7 @@ component DisplayCard inherits Card {
 
 component LinkedOffsetRow inherits VerticalLayout {
     in property <DisplaySettings> display;
-    in property <int> index;
-    callback changed(int, DisplaySettings);
+    callback changed(DisplaySettings);
 
     if display.shown: SubSetting {
         title: display.name == "" ? display.detected : display.name;
@@ -227,7 +226,7 @@ component LinkedOffsetRow inherits VerticalLayout {
             maximum: 50;
             value: display.offset;
             changed(v) => {
-                root.changed(root.index, {
+                root.changed({
                     detected: display.detected,
                     name: display.name,
                     shown: display.shown,
@@ -289,7 +288,7 @@ component ScheduleCard inherits Card {
                 }
                 slider := ValueSlider {
                     value: s.value;
-                    released(v) => { root.value-set(i, round(v)); }
+                    released => { root.value-set(i, round(self.value)); }
                 }
                 Text {
                     text: round(slider.value) + "%";
@@ -552,8 +551,7 @@ export component SettingsWindow inherits Window {
                     }
                     for d[i] in root.displays: LinkedOffsetRow {
                         display: d;
-                        index: i;
-                        changed(i, s) => { root.change(i, s); }
+                        changed(s) => { root.change(i, s); }
                     }
                 }
             }
