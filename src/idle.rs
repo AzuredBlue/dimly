@@ -38,10 +38,7 @@ impl App {
     // Keep scheduled slider values separate from the temporary hardware cap.
     pub fn output(&self, i: usize, value: u32) -> u32 {
         let p = self.prefs(i);
-        let value = match self.held(i) {
-            Some(level) if !p.hidden => level,
-            _ => value,
-        };
+        let value = self.held(i).unwrap_or(value);
         let v = if self.idle.dimmed && !p.hidden {
             value.min(self.config.idle_level)
         } else {

@@ -489,13 +489,17 @@ fn open_settings() {
         move |i, d| {
             with_app(|a| {
                 let id = &ids[i];
-                let p = a.config.display_mut(id);
+                let p = a.config.display(id);
                 let moved = (p.offset, p.min, p.max) != (d.offset, d.min as u32, d.max as u32);
-                p.name = d.name.replace(['\t', '\r', '\n'], " ").trim().into();
-                p.hidden = !d.shown;
-                p.offset = d.offset.clamp(-100, 100);
-                p.min = d.min.clamp(0, 99) as u32;
-                p.max = (d.max as u32).clamp(p.min + 1, 100);
+                // An app in front does not hold a hidden display.
+                a.rehold(|a| {
+                    let p = a.config.display_mut(id);
+                    p.name = d.name.replace(['\t', '\r', '\n'], " ").trim().into();
+                    p.hidden = !d.shown;
+                    p.offset = d.offset.clamp(-100, 100);
+                    p.min = d.min.clamp(0, 99) as u32;
+                    p.max = (d.max as u32).clamp(p.min + 1, 100);
+                });
                 a.config.save();
                 if moved && let Some(i) = a.entries.iter().position(|e| &e.id == id) {
                     a.reapply(i);

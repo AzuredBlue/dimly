@@ -14,8 +14,12 @@ thread_local! {
 impl App {
     /// Watches the foreground while there are rules, and applies the rule of the app in front.
     pub fn watch_apps(&mut self) {
-        watch(!self.config.apps.is_empty());
-        if let Some(front) = in_front() {
+        let on = !self.config.apps.is_empty();
+        watch(on);
+        if !on {
+            // It would go out of date.
+            FRONT.set(None);
+        } else if let Some(front) = in_front() {
             FRONT.set(front);
         }
         self.hold_front();
@@ -50,7 +54,6 @@ impl App {
         for (i, before) in before.into_iter().enumerate() {
             if self.held(i) != before
                 && let Some(value) = self.entries[i].value
-                && !self.prefs(i).hidden
             {
                 self.set(i, value);
             }
@@ -58,11 +61,12 @@ impl App {
         self.update_rows();
     }
 
-    /// The level display `i` is held at by the app in front.
+    /// The level display `i` is held at by the app in front; hidden ones are left alone.
     pub fn held(&self, i: usize) -> Option<u32> {
         let (monitor, level) = self.app_hold.as_ref()?;
         let here = *monitor == self.entries[i].monitor && !monitor.is_empty();
-        (here || !self.config.app_monitor_only).then_some(*level)
+        let held = (here || !self.config.app_monitor_only) && !self.prefs(i).hidden;
+        held.then_some(*level)
     }
 
     /// A change by the user ends an app's hold, starting from its level.

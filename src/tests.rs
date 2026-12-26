@@ -177,6 +177,34 @@ fn quitting_gives_back_the_level_an_app_replaced() {
 }
 
 #[test]
+fn hiding_a_display_ends_an_apps_hold_on_it() {
+    let m = Monitor::new(40);
+    start(&[&m]);
+    with_app(|a| a.config.apps.push(("game".into(), 80)));
+    front("game", "a");
+    m.reaches(80);
+    with_app(|a| a.rehold(|a| a.config.display_mut("a").hidden = true));
+    m.reaches(40);
+}
+
+#[test]
+fn a_hidden_display_does_not_take_the_level_of_an_app() {
+    let (a, b) = (Monitor::new(40), Monitor::new(40));
+    start(&[&a, &b]);
+    with_app(|a| {
+        a.config.app_monitor_only = false;
+        a.config.display_mut("b").hidden = true;
+        a.config.apps.push(("game".into(), 80));
+    });
+    front("game", "a");
+    a.reaches(80);
+    with_app(|a| {
+        a.set_manual(&[0], 85);
+        assert_eq!(a.entries[1].value, Some(40));
+    });
+}
+
+#[test]
 fn small_wheel_movements_add_up_to_notches() {
     let mut rest = 0;
     let steps = [40, 40, 40, -30, -90, 250].map(|delta| notches(&mut rest, delta));
