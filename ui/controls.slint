@@ -152,6 +152,22 @@ component ExpressiveSlider {
     }
 }
 
+/// Tells the whole notches the wheel turned. Touchpads and smooth wheels send less than one at a time.
+component WheelArea inherits TouchArea {
+    callback turned(int);
+    property <length> rest;
+    scroll-event(event) => {
+        // Slint counts 60px a notch.
+        root.rest += event.delta-y;
+        let notches = root.rest > 0 ? floor(root.rest / 60px) : ceil(root.rest / 60px);
+        if notches != 0 {
+            root.rest -= notches * 60px;
+            root.turned(notches);
+        }
+        accept
+    }
+}
+
 /// A brightness slider; the mouse wheel steps it by `step`.
 export component LevelSlider {
     in property <bool> enabled: true;
@@ -162,14 +178,11 @@ export component LevelSlider {
     callback changed(int);
     min-height: root.track + 12px;
 
-    TouchArea {
+    WheelArea {
         enabled: root.enabled;
-        scroll-event(event) => {
-            if (event.delta-y != 0) {
-                root.value = clamp(round(root.value) + (event.delta-y > 0 ? root.step : -root.step), 0, 100);
-                root.changed(root.value);
-            }
-            accept
+        turned(notches) => {
+            root.value = clamp(round(root.value) + notches * root.step, 0, 100);
+            root.changed(root.value);
         }
         FocusScope {
             width: 100%;
@@ -667,7 +680,7 @@ component Stepper {
     accessible-action-set-value(v) => { if v.is-float() { root.set(v.to-float()); } }
     forward-focus: input;
 
-    function set(v: int) {
+    public function set(v: int) {
         let n = clamp(v, root.minimum, root.maximum);
         if n != root.value {
             root.value = n;
@@ -754,18 +767,11 @@ export component NumberBox {
     min-height: 40px;
     horizontal-stretch: 1;
     vertical-stretch: 0;
-    TouchArea {
+    WheelArea {
         width: 100%;
         height: 100%;
-        scroll-event(event) => {
-            let n = clamp(root.value + (event.delta-y > 0 ? 1 : event.delta-y < 0 ? -1 : 0), root.minimum, root.maximum);
-            if n != root.value {
-                root.value = n;
-                root.edited(n);
-            }
-            accept
-        }
-        Stepper {
+        turned(notches) => { stepper.set(root.value + notches); }
+        stepper := Stepper {
             width: 100%;
             height: 100%;
             minimum: root.minimum;
@@ -780,8 +786,13 @@ export component NumberBox {
 export component Dropdown inherits Rectangle {
     in property <[string]> model;
     in-out property <int> current-index;
+    /// Whether the arrow keys only move through the open menu, and Return selects.
+    in property <bool> confirm;
     callback selected(string);
     property <bool> open;
+    /// The item the arrow keys have moved to, with `confirm`.
+    property <int> reached;
+    property <int> marked: root.confirm ? root.reached : root.current-index;
     property <length> item-height: 40px;
     property <int> visible-items: min(6, root.model.length);
     min-height: 40px;
@@ -804,13 +815,23 @@ export component Dropdown inherits Rectangle {
         }
     }
 
+    function move(by: int) {
+        if !root.confirm {
+            root.select(root.current-index + by);
+        } else if root.open {
+            root.reached = clamp(root.reached + by, 0, root.model.length - 1);
+        } else {
+            popup.show();
+        }
+    }
+
     function key(event: KeyEvent) -> EventResult {
         if event.text == Key.UpArrow {
-            root.select(root.current-index - 1);
+            root.move(-1);
             return accept;
         }
         if event.text == Key.DownArrow {
-            root.select(root.current-index + 1);
+            root.move(1);
             return accept;
         }
         reject
@@ -863,8 +884,14 @@ export component Dropdown inherits Rectangle {
         close-policy: close-on-click-outside;
         forward-focus: menu;
         menu := FocusScope {
-            focus-changed-event => { root.open = self.has-focus; }
+            focus-changed-event => {
+                root.open = self.has-focus;
+                root.reached = root.current-index;
+            }
             key-pressed(event) => {
+                if event.text == Key.Return && root.confirm {
+                    root.select(root.reached);
+                }
                 if event.text == Key.Return || event.text == Key.Escape {
                     popup.close();
                     return accept;
@@ -883,9 +910,9 @@ export component Dropdown inherits Rectangle {
                     width: parent.width - 8px;
                     height: parent.height - 8px;
                     content-height: root.model.length * root.item-height;
-                    content-y: -max(0, root.current-index - root.visible-items + 1) * root.item-height;
+                    content-y: -max(0, root.marked - root.visible-items + 1) * root.item-height;
                     for value[i] in root.model: option := Rectangle {
-                        property <bool> on: i == root.current-index;
+                        property <bool> on: i == root.marked;
                         y: i * root.item-height;
                         height: root.item-height;
                         border-radius: 12px;

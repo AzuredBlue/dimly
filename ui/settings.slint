@@ -781,6 +781,7 @@ export component SettingsWindow inherits Window {
                         width: 200px;
                         model: root.running-apps;
                         current-index: 0;
+                        confirm: true;
                         selected(exe) => {
                             if self.current-index > 0 {
                                 root.app-added(exe);
