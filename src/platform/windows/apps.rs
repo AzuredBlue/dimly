@@ -72,7 +72,7 @@ pub fn in_front() -> Option<Option<(String, String)>> {
         return None;
     }
     let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
-    Some(exe(hwnd).zip(super::ddc::gdi_device_name(monitor)))
+    Some(exe(pid).zip(super::ddc::gdi_device_name(monitor)))
 }
 
 const TASKBAR: [&str; 4] = [
@@ -82,10 +82,8 @@ const TASKBAR: [&str; 4] = [
     "TopLevelWindowForOverflowXamlIsland",
 ];
 
-/// The lowercase file name of the program that owns `hwnd`.
-fn exe(hwnd: HWND) -> Option<String> {
-    let mut pid = 0;
-    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+/// The lowercase file name of a process's program.
+fn exe(pid: u32) -> Option<String> {
     if pid == 0 {
         return None;
     }
@@ -121,7 +119,7 @@ pub fn running() -> Vec<String> {
         unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
         if shown
             && pid != unsafe { GetCurrentProcessId() }
-            && let Some(exe) = exe(hwnd)
+            && let Some(exe) = exe(pid)
         {
             unsafe { (*(list.0 as *mut BTreeSet<String>)).insert(exe) };
         }

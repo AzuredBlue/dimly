@@ -8,9 +8,7 @@ use windows::Win32::System::Com::{
     RPC_C_IMP_LEVEL_IMPERSONATE, SAFEARRAY,
 };
 use windows::Win32::System::Ole::{SafeArrayAccessData, SafeArrayUnaccessData};
-use windows::Win32::System::Variant::{
-    VARENUM, VARIANT, VT_ARRAY, VT_BOOL, VT_BSTR, VT_I4, VT_UI1, VT_UI2, VariantClear,
-};
+use windows::Win32::System::Variant::{VARIANT, VT_ARRAY, VT_BOOL, VT_BSTR, VT_I4, VT_UI1};
 use windows::Win32::System::Wmi::{
     IWbemClassObject, IWbemLocator, IWbemServices, WBEM_E_INVALID_CLASS, WBEM_E_NOT_SUPPORTED,
     WBEM_FLAG_FORWARD_ONLY, WBEM_FLAG_RETURN_IMMEDIATELY, WBEM_FLAG_RETURN_WBEM_COMPLETE,
@@ -45,8 +43,9 @@ impl Brightness for Panel {
             let arguments = signature
                 .ok_or(Error::from(E_UNEXPECTED))?
                 .SpawnInstance(0)?;
-            put(&arguments, w!("Timeout"), VT_I4, 0)?;
-            put(&arguments, w!("Brightness"), VT_UI1, percent.min(100) as u8)?;
+            let level = VARIANT::from(percent.min(100) as u8);
+            arguments.Put(w!("Timeout"), 0, &VARIANT::from(0i32), 0)?;
+            arguments.Put(w!("Brightness"), 0, &level, 0)?;
             services.ExecMethod(
                 &BSTR::from(&self.methods_path),
                 &BSTR::from("WmiSetBrightness"),
@@ -224,21 +223,16 @@ fn property<T>(
     read: fn(&VARIANT) -> Result<T>,
 ) -> Result<T> {
     let mut value = VARIANT::default();
-    unsafe {
-        object.Get(name, 0, &mut value, None, None)?;
-        let result = read(&value);
-        VariantClear(&mut value)?;
-        result
-    }
+    unsafe { object.Get(name, 0, &mut value, None, None)? };
+    read(&value)
 }
 
-// WMI returns uint8 as VT_UI1, but uint16 and uint32 as VT_I4.
+/// A uint8, which WMI returns as VT_UI1.
 fn integer(value: &VARIANT) -> Result<u32> {
     unsafe {
         let value = &value.Anonymous.Anonymous;
         match value.vt {
             VT_UI1 => Ok(value.Anonymous.bVal.into()),
-            VT_I4 => Ok(value.Anonymous.lVal as u32),
             _ => Err(Error::from(E_UNEXPECTED)),
         }
     }
@@ -264,31 +258,21 @@ fn string(value: &VARIANT) -> Result<String> {
     }
 }
 
-/// A zero-padded array of UTF-16 code units.
+/// A zero-padded array of UTF-16 code units: uint16, which WMI returns as VT_I4.
 fn char_codes(value: &VARIANT) -> Result<String> {
     unsafe {
         let value = &value.Anonymous.Anonymous;
-        let array = value.Anonymous.parray;
-        let codes: Vec<u16> = if value.vt.0 == VT_ARRAY.0 | VT_I4.0 {
-            elements::<i32>(array)?
-                .iter()
-                .map(|&code| code as u16)
-                .collect()
-        } else if value.vt.0 == VT_ARRAY.0 | VT_UI2.0 {
-            elements::<u16>(array)?
-        } else {
+        if value.vt.0 != VT_ARRAY.0 | VT_I4.0 {
             return Err(E_UNEXPECTED.into());
-        };
-        let length = codes
-            .iter()
-            .position(|&code| code == 0)
-            .unwrap_or(codes.len());
-        Ok(String::from_utf16_lossy(&codes[..length]))
+        }
+        let codes = elements(value.Anonymous.parray)?;
+        let codes: Vec<u16> = codes.iter().map(|&code| code as u16).collect();
+        Ok(super::ddc::utf16(&codes))
     }
 }
 
-/// Copies a one-dimensional SAFEARRAY whose element type is `T`.
-unsafe fn elements<T: Copy>(array: *const SAFEARRAY) -> Result<Vec<T>> {
+/// Copies a one-dimensional SAFEARRAY of VT_I4.
+unsafe fn elements(array: *const SAFEARRAY) -> Result<Vec<i32>> {
     unsafe {
         let mut data = std::ptr::null_mut();
         SafeArrayAccessData(array, &mut data)?;
@@ -296,24 +280,10 @@ unsafe fn elements<T: Copy>(array: *const SAFEARRAY) -> Result<Vec<T>> {
         let elements = if length == 0 || data.is_null() {
             Vec::new()
         } else {
-            std::slice::from_raw_parts(data.cast::<T>(), length).to_vec()
+            std::slice::from_raw_parts(data.cast::<i32>(), length).to_vec()
         };
         SafeArrayUnaccessData(array)?;
         Ok(elements)
-    }
-}
-
-fn put(object: &IWbemClassObject, name: PCWSTR, vt: VARENUM, number: u8) -> Result<()> {
-    let mut value = VARIANT::default();
-    unsafe {
-        let inner = &mut *value.Anonymous.Anonymous;
-        inner.vt = vt;
-        if vt == VT_I4 {
-            inner.Anonymous.lVal = number.into();
-        } else {
-            inner.Anonymous.bVal = number;
-        }
-        object.Put(name, 0, &value, 0)
     }
 }
 
@@ -333,6 +303,7 @@ mod tests {
             start.elapsed(),
             displays.len()
         );
+        assert!(!displays.is_empty());
 
         for mut display in displays {
             let backend = &mut display.backend;
@@ -346,6 +317,8 @@ mod tests {
             let read = backend.get();
             backend.set(original).unwrap();
             println!("{}: {original} -> {target}, read {read:?}", display.name);
+            // A panel may only have a few levels.
+            assert!(read.unwrap().abs_diff(target) <= 5);
         }
     }
 }

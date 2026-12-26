@@ -321,7 +321,7 @@ fn header<T>(
     }
 }
 
-fn utf16(buffer: &[u16]) -> String {
+pub fn utf16(buffer: &[u16]) -> String {
     let len = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
     String::from_utf16_lossy(&buffer[..len])
 }
