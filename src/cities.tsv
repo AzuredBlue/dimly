@@ -89,7 +89,7 @@
 2460596	Bamako, ML		12.61	-7.98
 108410	Riyadh, SA		24.69	46.72
 1810821	Fuzhou, CN		26.06	119.31
-1529102	Ürümqi, CN	UEruemqi	43.80	87.60
+1529102	Ürümqi, CN	Urumqi;UEruemqi	43.80	87.60
 12908892	New Taipei City, TW		25.06	121.46
 1205733	Chattogram, BD		22.34	91.83
 344979	Addis Ababa, ET		9.02	38.75
@@ -110,7 +110,7 @@
 2950159	Berlin, DE		52.52	13.41
 1793346	Tangshan, CN		39.64	118.18
 1166993	Rawalpindi, PK		33.60	73.05
-13512505	Lüliang, CN	Lueliang	37.52	111.14
+13512505	Lüliang, CN	Luliang;Lueliang	37.52	111.14
 1007311	Durban, ZA		-29.86	31.03
 2038632	Anshan, CN		41.12	122.99
 1815456	Changzhou, CN		31.77	119.95
@@ -534,7 +534,7 @@
 1258980	Raipur, IN		21.23	81.63
 1846326	Changwon, KR		35.23	128.68
 1802276	Longyan, CN		25.07	117.02
-2886242	Köln, DE	Koeln	50.93	6.95
+2886242	Köln, DE	Koln;Koeln	50.93	6.95
 2964574	Dublin, IE		53.33	-6.25
 1254388	Tiruchirappalli, IN		10.82	78.70
 1786217	Yongzhou, CN		26.42	111.61
@@ -710,7 +710,7 @@
 287286	Muscat, OM		23.58	58.41
 250090	Zarqa, JO		32.07	36.09
 6955677	Çankaya, TR	Cankaya	39.92	32.86
-742394	Küçükçekmece, TR	Kuecuekcekmece	40.99	28.77
+742394	Küçükçekmece, TR	Kucukcekmece;Kuecuekcekmece	40.99	28.77
 1863289	Hamamatsu, JP		34.70	137.73
 922773	Kolwezi, CD		-10.71	25.47
 1562798	Vinh, VN		18.67	105.69
@@ -911,7 +911,7 @@
 360761	Al Mansurah, EG		31.04	31.38
 128226	Kermanshah, IR		34.31	47.06
 1806096	Jiaozhou, CN		36.28	120.00
-2934246	Düsseldorf, DE	Duesseldorf	51.22	6.78
+2934246	Düsseldorf, DE	Dusseldorf;Duesseldorf	51.22	6.78
 1793879	Suizhou, CN		31.71	113.36
 3587902	Villa Nueva, GT		14.53	-90.59
 2022890	Khabarovsk, RU		48.46	135.10
@@ -985,7 +985,7 @@
 1812256	Dongsheng, CN		39.82	109.98
 1177654	Gujrat, PK		32.57	74.08
 1489425	Tomsk, RU		56.50	84.98
-738377	Ümraniye, TR	UEmraniye	41.02	29.12
+738377	Ümraniye, TR	Umraniye;UEmraniye	41.02	29.12
 1529195	Shihezi, CN		44.30	86.04
 184622	Nakuru, KE		-0.31	36.07
 5969782	Hamilton, 08, CA		43.25	-79.85
@@ -1061,7 +1061,7 @@
 1806445	Ji’an, CN	Ji'an	27.12	114.98
 1166548	Sahiwal, PK		30.67	73.10
 304531	Mersin, TR		36.81	34.64
-10346824	Nilüfer, TR	Niluefer	40.21	28.92
+10346824	Nilüfer, TR	Nilufer;Niluefer	40.21	28.92
 2644688	Leeds, GB		53.80	-1.55
 3088171	Poznań, PL	Poznan	52.41	16.93
 1529660	Aqsu, CN		41.18	80.28
@@ -1092,8 +1092,8 @@
 1816705	Beihai, CN		21.48	109.12
 298117	Van, TR		38.49	43.38
 5389489	Sacramento, CA, US		38.58	-121.49
-1565019	Thủ Đức, VN	Thu GJuc	10.85	106.77
-738329	Üsküdar, TR	UEskuedar	41.02	29.01
+1565019	Thủ Đức, VN	Thu Duc	10.85	106.77
+738329	Üsküdar, TR	Uskudar;UEskuedar	41.02	29.01
 511565	Penza, RU		53.20	45.01
 1133616	Mazār-e Sharīf, AF	Mazar-e Sharif	36.71	67.11
 1138336	Kandahār, AF	Kandahar	31.61	65.71
@@ -1311,7 +1311,7 @@
 298333	Şanlıurfa, TR	Sanliurfa	37.17	38.79
 538560	Kursk, RU		51.73	36.18
 1348843	Maheshtala, IN		22.51	88.25
-1573517	Nam Định, VN	Nam GJinh	20.43	106.18
+1573517	Nam Định, VN	Nam Dinh	20.43	106.18
 2501152	Constantine, DZ		36.37	6.61
 1260107	Patiāla, IN	Patiala	30.34	76.39
 1017780	Boksburg, ZA		-26.21	28.26
@@ -1410,8 +1410,8 @@
 3522551	Nuevo Laredo, MX		27.48	-99.52
 1849876	Toyama, JP		36.70	137.22
 2528910	Tétouan, MA	Tetouan	35.58	-5.37
-2657896	Zürich, CH	Zuerich	47.37	8.55
-6947640	Beylikdüzü, TR	Beylikduezue	40.98	28.64
+2657896	Zürich, CH	Zurich;Zuerich	47.37	8.55
+6947640	Beylikdüzü, TR	Beylikduzu;Beylikduezue	40.98	28.64
 1562820	Việt Trì, VN	Viet Tri	21.32	105.40
 3532497	Azcapotzalco, MX		19.49	-99.19
 4174757	Tampa, FL, US		27.95	-82.46
@@ -1561,7 +1561,7 @@
 1734199	Tawau, MY		4.24	117.89
 2653822	Cardiff, GB		51.48	-3.18
 1814544	Dachang, CN		31.31	121.42
-8616121	Đống Đa, VN	GJong GJa	21.01	105.83
+8616121	Đống Đa, VN	Dong Da	21.01	105.83
 1106542	Chitungwiza, ZW		-18.01	31.08
 2320576	Umuahia, NG		5.52	7.49
 3629672	Puerto La Cruz, VE		10.21	-64.63
@@ -1679,7 +1679,7 @@
 1321218	Kalemyo, MM		23.19	94.06
 2655984	Belfast, GB		54.60	-5.93
 1564064	Long Bien, VN		21.03	105.90
-3566067	Camagüey, CU	Camagueey	21.38	-77.92
+3566067	Camagüey, CU	Camaguey;Camagueey	21.38	-77.92
 3128026	Bilbao, ES		43.26	-2.93
 1651531	Ambon, ID		-3.70	128.18
 629634	Brest, BY		52.11	23.72
@@ -1821,7 +1821,7 @@
 2646003	Islington, GB		51.54	-0.10
 1571968	Hoa Lư, VN	Hoa Lu	20.26	105.98
 3556969	Holguín, CU	Holguin	20.89	-76.26
-1520316	Öskemen, KZ	OEskemen	49.97	82.61
+1520316	Öskemen, KZ	Oskemen;OEskemen	49.97	82.61
 1818209	Tsuen Wan, HK		22.37	114.11
 2437798	Zinder, NE		13.81	8.99
 498698	Saransk, RU		54.18	45.17
@@ -1885,7 +1885,7 @@
 1594308	An Nhơn, VN	An Nhon	13.89	109.11
 2566676	Alimosho, NG		6.61	3.30
 4003757	Ciudad Benito Juárez, MX	Ciudad Benito Juarez	25.65	-100.09
-2867543	Münster, DE	Muenster	51.96	7.63
+2867543	Münster, DE	Munster;Muenster	51.96	7.63
 2873891	Mannheim, DE		49.49	8.47
 1641134	Karawang, ID		-6.31	107.32
 2113126	Akita, JP		39.72	140.12
@@ -2067,7 +2067,7 @@
 3938527	Ica, PE		-14.08	-75.73
 1259166	Purnia, IN		25.78	87.47
 5101798	Newark, NJ, US		40.74	-74.17
-3680450	Itagüí, CO	Itaguei	6.18	-75.60
+3680450	Itagüí, CO	Itagui;Itaguei	6.18	-75.60
 3522732	Villa Nicolás Romero, MX	Villa Nicolas Romero	19.63	-99.32
 747014	Gebze, TR		40.80	29.43
 1043893	Lichinga, MZ		-13.31	35.24
@@ -2232,7 +2232,7 @@
 3429652	Quilmes, AR		-34.72	-58.25
 1863985	Fukui-shi, JP		36.06	136.22
 7302826	Lal Bahadur Nagar, IN		17.35	78.56
-2869894	Mönchengladbach, DE	Moenchengladbach	51.19	6.44
+2869894	Mönchengladbach, DE	Monchengladbach;Moenchengladbach	51.19	6.44
 13060482	Bagong Silang, PH		14.78	121.04
 686967	Zhytomyr, UA		50.26	28.68
 1529401	Karamay, CN		45.58	84.89
@@ -2355,7 +2355,7 @@
 1254320	Tiruvottiyūr, IN	Tiruvottiyur	13.16	80.30
 5911606	Burnaby, 02, CA		49.27	-122.95
 5525577	Lubbock, TX, US		33.58	-101.86
-1582497	Thị Trấn Đông Triều, VN	Thi Tran GJong Trieu	21.08	106.51
+1582497	Thị Trấn Đông Triều, VN	Thi Tran Dong Trieu	21.08	106.51
 2110556	Yamagata, JP		38.23	140.37
 3516109	Tehuacán, MX	Tehuacan	18.46	-97.40
 3640049	Guarenas, VE		10.47	-66.62
@@ -2543,7 +2543,7 @@
 13589354	Phổ Yên, VN	Pho Yen	21.42	105.89
 3843123	Neuquén, AR	Neuquen	-38.95	-68.06
 3464688	Divinópolis, 15, BR	Divinopolis	-20.14	-44.89
-1219649	Türkmenabat, TM	Tuerkmenabat	39.07	63.58
+1219649	Türkmenabat, TM	Turkmenabat;Tuerkmenabat	39.07	63.58
 1567621	Sơn Tây, VN	Son Tay	21.14	105.51
 1571951	Ninh Hòa, VN	Ninh Hoa	12.49	109.12
 1736372	Pasir Mas, MY		6.05	102.14
@@ -2597,7 +2597,7 @@
 760778	Radom, PL		51.40	21.15
 13100478	Paya Terubong, MY		5.37	100.28
 4781708	Richmond, VA, US		37.55	-77.46
-1583478	Điện Bàn, VN	GJien Ban	15.89	108.25
+1583478	Điện Bàn, VN	Dien Ban	15.89	108.25
 1993459	Changhua, TW		24.07	120.55
 1679136	Chang-hua, TW		24.07	120.56
 1851012	Takarazuka, JP		34.80	135.36
@@ -2770,7 +2770,7 @@
 1735079	Bukit Mertajam, MY		5.36	100.47
 1706090	Lipa City, PH		13.94	121.16
 3432135	Lanús, AR	Lanus	-34.71	-58.39
-2875601	Lübeck, DE	Luebeck	53.87	10.69
+2875601	Lübeck, DE	Lubeck;Luebeck	53.87	10.69
 1207337	Chāndpur, BD	Chandpur	23.23	90.65
 1801909	Luojiang, CN		31.30	104.50
 1734821	Sepang, MY		2.69	101.75
@@ -2986,7 +2986,7 @@
 2844588	Rostock, DE		54.09	12.14
 3171457	Parma, IT		44.80	10.33
 1735902	Sibu, MY		2.30	111.82
-751868	Arnavutköy, TR	Arnavutkoey	41.18	28.74
+751868	Arnavutköy, TR	Arnavutkoy;Arnavutkoey	41.18	28.74
 1861310	Itami, JP		34.78	135.40
 1800657	Mentougou, CN		39.94	116.09
 1275926	Bhind, IN		26.57	78.79
@@ -3052,7 +3052,7 @@
 2417786	Manéah, GN	Maneah	9.73	-13.42
 496285	Severodvinsk, RU		64.56	39.83
 187269	Matuga, KE		-4.17	39.57
-747764	Düzce, TR	Duezce	40.84	31.16
+747764	Düzce, TR	Duzce;Duezce	40.84	31.16
 2328765	Nnewi, NG		6.02	6.92
 1848689	Yamaguchi, JP		34.18	131.47
 3130616	Alcalá de Henares, ES	Alcala de Henares	40.48	-3.36
@@ -3178,12 +3178,12 @@
 1805704	Jing’an, CN	Jing'an	22.21	113.29
 3003796	Le Havre, FR		49.49	0.11
 11127930	Phusro, IN		23.76	86.01
-3110044	Donostia / San Sebastián, ES	San Sebastian	43.31	-1.97
+3110044	Donostia / San Sebastián, ES	Donostia / San Sebastian;San Sebastian	43.31	-1.97
 3521168	Poza Rica de Hidalgo, MX		20.53	-97.46
 358840	Bilbeis, EG		30.42	31.56
 1691444	Roxas City, PH		11.59	122.75
 2994540	Paris 20 Ménilmontant, FR	Paris 20 Menilmontant	48.86	2.40
-305268	Kütahya, TR	Kuetahya	39.42	29.98
+305268	Kütahya, TR	Kutahya;Kuetahya	39.42	29.98
 1633037	Palopo, ID		-2.99	120.20
 2852458	Potsdam, DE		52.40	13.07
 3173331	Modena, IT		44.65	10.93
@@ -3214,7 +3214,7 @@
 3029374	Paris 18 Buttes-Montmartre, FR		48.89	2.34
 671768	Oradea, RO		47.05	21.92
 3407357	Araguaína, 31, BR	Araguaina	-7.19	-48.21
-2842647	Saarbrücken, DE	Saarbruecken	49.23	7.01
+2842647	Saarbrücken, DE	Saarbrucken;Saarbruecken	49.23	7.01
 160892	Bunda, TZ		-2.02	33.87
 2479536	Skikda, DZ		36.88	6.91
 1215957	Tirmiz, UZ		37.22	67.28
@@ -3278,7 +3278,7 @@
 1630341	Purwakarta, ID		-6.56	107.44
 1513886	Jizzax, UZ		40.13	67.83
 3463422	Ferraz de Vasconcelos, 27, BR		-23.54	-46.37
-1584242	Thị Trấn Đại Từ, VN	Thi Tran GJai Tu	21.63	105.64
+1584242	Thị Trấn Đại Từ, VN	Thi Tran Dai Tu	21.63	105.64
 2337765	Ila Orangun, NG		8.02	4.90
 1261473	Neyveli, IN		11.61	79.50
 3472177	Angra dos Reis, 21, BR		-23.01	-44.32
@@ -3378,7 +3378,7 @@
 1309611	Myeik, MM		12.44	98.60
 281124	Khān Yūnis, PS	Khan Yunis	31.34	34.31
 1283460	Dharān, NP	Dharan	26.81	87.28
-2867838	Mülheim, DE	Muelheim	51.43	6.88
+2867838	Mülheim, DE	Mulheim;Muelheim	51.43	6.88
 2522258	Albacete, ES		38.99	-1.86
 2310046	Bata, GQ		1.86	9.77
 1860672	Kamakura, JP		35.31	139.55
@@ -3471,7 +3471,7 @@
 1177042	Hasilpur, PK		29.69	72.55
 3451205	Rio das Ostras, 21, BR		-22.53	-41.95
 255683	Pátra, GR	Patra	38.25	21.74
-1582436	Đồng Xoài, VN	GJong Xoai	11.53	106.88
+1582436	Đồng Xoài, VN	Dong Xoai	11.53	106.88
 1185106	Jamālpur, BD	Jamalpur	24.92	89.95
 2129376	Kushiro, JP		42.98	144.37
 577206	Berezniki, RU		59.41	56.82
@@ -3495,14 +3495,14 @@
 1628884	Sampit, ID		-2.53	112.95
 4613868	Clarksville, TN, US		36.53	-87.36
 1818379	Wan Chai, HK		22.28	114.17
-2694762	Linköping, SE	Linkoeping	58.41	15.62
+2694762	Linköping, SE	Linkoping;Linkoeping	58.41	15.62
 1861171	Iwata, JP		34.70	137.85
 1175156	Kamalia, PK		30.73	72.65
 4168139	Pembroke Pines, FL, US		26.00	-80.22
 3675657	Maicao, CO		11.38	-72.24
 2128815	Obihiro, JP		42.92	143.20
 1271912	Fatehpur, IN		25.93	80.81
-2856883	Osnabrück, DE	Osnabrueck	52.27	8.05
+2856883	Osnabrück, DE	Osnabruck;Osnabrueck	52.27	8.05
 3897347	Calama, CL		-22.46	-68.92
 6941099	Nepalgunj, NP		28.05	81.62
 3530367	Comitán, MX	Comitan	16.24	-92.14
@@ -3519,7 +3519,7 @@
 117392	Saqqez, IR		36.25	46.27
 2505530	Béchar, DZ	Bechar	31.62	-2.22
 1567148	Tam Kỳ, VN	Tam Ky	15.57	108.47
-314133	Gölbaşı, TR	Goelbasi	39.79	32.81
+314133	Gölbaşı, TR	Golbasi;Goelbasi	39.79	32.81
 3462980	Francisco Morato, 27, BR		-23.28	-46.75
 1648759	Bima, ID		-8.46	118.73
 1308318	Mu-se, MM		24.00	97.90
@@ -3562,7 +3562,7 @@
 2875376	Ludwigshafen am Rhein, DE		49.48	8.45
 6957690	Lat Krabang, TH		13.72	100.78
 286621	Şalālah, OM	Salalah	17.02	54.09
-6947641	Büyükçekmece, TR	Bueyuekcekmece	41.02	28.59
+6947641	Büyükçekmece, TR	Buyukcekmece;Bueyuekcekmece	41.02	28.59
 1258831	Rāj-Nāndgaon, IN	Raj-Nandgaon	21.10	81.03
 322830	Aydın, TR	Aydin	37.85	27.84
 3682631	Envigado, CO		6.18	-75.59
@@ -3598,7 +3598,7 @@
 2641598	Newport, GB		51.59	-3.00
 3893629	Coquimbo, CL		-29.95	-71.34
 1649541	Baubau, ID		-5.46	122.60
-1582173	Đưc Trọng, VN	GJuc Trong	11.74	108.37
+1582173	Đưc Trọng, VN	Duc Trong	11.74	108.37
 1648580	Blitar, ID		-8.10	112.17
 3472766	Alagoinhas, 05, BR		-12.14	-38.42
 952734	KwaDukuza, ZA		-29.33	31.29
@@ -3713,7 +3713,7 @@
 1591474	Bạc Liêu, VN	Bac Lieu	9.29	105.73
 8299780	Juja, KE		-1.10	37.01
 330118	Nek’emtē, ET	Nek'emte	9.08	36.55
-2686657	Örebro, SE	OErebro	59.27	15.21
+2686657	Örebro, SE	Orebro;OErebro	59.27	15.21
 2112312	Katsuta, JP		36.38	140.53
 99062	Al Miqdādīyah, IQ	Al Miqdadiyah	33.98	44.94
 2309527	Malabo, GQ		3.76	8.78
@@ -3723,7 +3723,7 @@
 1788669	Xinqiao, CN		31.07	121.31
 5400075	Sunnyvale, CA, US		37.37	-122.04
 2294700	Tema, GH		5.67	-0.02
-1582190	Đức Phổ, VN	GJuc Pho	14.81	108.96
+1582190	Đức Phổ, VN	Duc Pho	14.81	108.96
 3518407	San Martin Texmelucan de Labastida, MX		19.28	-98.44
 250336	Ar Ramthā, JO	Ar Ramtha	32.56	36.01
 1270407	Hanumāngarh, IN	Hanumangarh	29.58	74.33
@@ -3890,7 +3890,7 @@
 701404	Melitopol, UA		46.85	35.38
 2037534	Dunhua, CN		43.37	128.23
 1275812	Bhuj, IN		23.25	69.67
-655194	Jyväskylä, FI	Jyvaeskylae	62.24	25.72
+655194	Jyväskylä, FI	Jyvaskyla;Jyvaeskylae	62.24	25.72
 1848277	Yonago, JP		35.43	133.33
 52407	Ruqi, SO		9.97	43.43
 3169361	Rimini, IT		44.06	12.57
@@ -4324,9 +4324,9 @@
 1805962	Jiawang, CN		34.43	117.44
 1626932	Singaraja, ID		-8.11	115.09
 1260173	Pātan, IN	Patan	23.85	72.13
-2805615	Würzburg, DE	Wuerzburg	49.79	9.95
+2805615	Würzburg, DE	Wurzburg;Wuerzburg	49.79	9.95
 630376	Barysaw, BY		54.23	28.50
-1582886	Đồng Hới, VN	GJong Hoi	17.47	106.62
+1582886	Đồng Hới, VN	Dong Hoi	17.47	106.62
 963230	Randfontein, ZA		-26.18	27.70
 510808	Pervouralsk, RU		56.91	59.94
 1270996	Gondā City, IN	Gonda City	27.13	81.95
@@ -4389,9 +4389,9 @@
 1699054	Muricay, PH		7.83	123.48
 5011148	Sterling Heights, MI, US		42.58	-83.03
 1150515	Surat Thani, TH		9.14	99.33
-2923544	Fürth, DE	Fuerth	49.48	10.99
+2923544	Fürth, DE	Furth;Fuerth	49.48	10.99
 3177090	Ferrara, IT		44.84	11.62
-12166273	Quận Đức Thịnh, VN	Quan GJuc Thinh	10.31	105.74
+12166273	Quận Đức Thịnh, VN	Quan Duc Thinh	10.31	105.74
 3433424	Isidro Casanova, AR		-34.70	-58.59
 1854083	Ōmuta, JP	Omuta	33.03	130.45
 11947989	Villa Mercedes, CL		-37.40	-71.98
@@ -4509,7 +4509,7 @@
 3979844	Zacatecas, MX		22.77	-102.58
 5097598	Elizabeth, NJ, US		40.66	-74.21
 1180374	Daur, PK		26.46	68.32
-321082	Bingöl, TR	Bingoel	38.88	40.49
+321082	Bingöl, TR	Bingol;Bingoel	38.88	40.49
 1185111	Sātkhira, BD	Satkhira	22.71	89.07
 1632276	Parung, ID		-6.42	106.73
 3630932	Palo Negro, VE		10.17	-67.54
@@ -4549,7 +4549,7 @@
 3470073	Bento Gonçalves, 23, BR	Bento Goncalves	-29.17	-51.52
 1586989	Buôn Hồ, VN	Buon Ho	12.95	108.30
 1585281	Chũ, VN	Chu	21.37	106.57
-2664454	Västerås, SE	Vaesteras	59.62	16.55
+2664454	Västerås, SE	Vasteras;Vaesteras	59.62	16.55
 1852663	Seto, JP		35.23	137.10
 1254309	Titāgarh, IN	Titagarh	22.74	88.37
 2641674	Newcastle under Lyme, GB		53.00	-2.23
@@ -4644,7 +4644,7 @@
 1171502	Mailsi, PK		29.80	72.17
 3882428	Los Ángeles, CL	Los Angeles	-37.47	-72.35
 1809062	Haimen, CN		23.19	116.61
-744562	Karabük, TR	Karabuek	41.20	32.63
+744562	Karabük, TR	Karabuk;Karabuek	41.20	32.63
 11205667	Ntuzuma, ZA		-29.74	30.95
 1849563	Tsuruoka, JP		38.72	139.82
 2638703	Saint Peters, GB		51.37	1.42
@@ -4697,7 +4697,7 @@
 2994160	Metz, FR		49.12	6.17
 2036403	Jiupu, CN		41.07	122.95
 1273467	Dārjiling, IN	Darjiling	27.03	88.27
-3493240	Salvaleón de Higüey, DO	Salvaleon de Higueey	18.62	-68.71
+3493240	Salvaleón de Higüey, DO	Salvaleon de Higuey;Salvaleon de Higueey	18.62	-68.71
 1292288	Thaton, MM		16.92	97.37
 11500546	Kurichchi, IN		10.96	76.97
 1637090	Lumajang, ID		-8.13	113.22
@@ -4749,7 +4749,7 @@
 2654200	Burton upon Trent, GB		52.81	-1.64
 1720034	Calumpit, PH		14.92	120.77
 7026837	Lat Phrao, TH		13.80	100.61
-2918632	Göttingen, DE	Goettingen	51.53	9.93
+2918632	Göttingen, DE	Gottingen;Goettingen	51.53	9.93
 13118233	Titiwangsa, MY		3.18	101.70
 1607782	Phasi Charoen, TH		13.71	100.44
 1113217	Zābol, IR	Zabol	31.03	61.49
@@ -4972,7 +4972,7 @@
 986846	Kroonstad, ZA		-27.65	27.23
 2848273	Remscheid, DE		51.18	7.19
 5640350	Billings, MT, US		45.78	-108.50
-1308567	Möng Yang, MM	Moeng Yang	21.85	99.68
+1308567	Möng Yang, MM	Mong Yang;Moeng Yang	21.85	99.68
 792078	Čačak, RS	Cacak	43.89	20.35
 4984247	Ann Arbor, MI, US		42.28	-83.74
 1705536	Los Baños, PH	Los Banos	14.17	121.24
@@ -5002,7 +5002,7 @@
 1278083	Azamgarh, IN		26.07	83.18
 12432973	Santa Maria, 07, BR		-16.03	-48.03
 229380	Masaka, UG		-0.33	31.73
-1584784	Cờ Đỏ, VN	Co GJo	10.09	105.43
+1584784	Cờ Đỏ, VN	Co Do	10.09	105.43
 1518542	Taldykorgan, KZ		45.02	78.37
 1809408	Gulin, CN		28.04	105.81
 7026999	Thung Khru, TH		13.63	100.51
@@ -5080,7 +5080,7 @@
 1147290	Balkh, AF		36.76	66.90
 3465059	Cubatão, 27, BR	Cubatao	-23.89	-46.43
 1800498	Mingshui, CN		36.72	117.50
-1570863	Phong Điền, VN	Phong GJien	16.58	107.36
+1570863	Phong Điền, VN	Phong Dien	16.58	107.36
 3456117	Nova Serrana, 15, BR		-19.88	-44.98
 7027001	Wang Thonglang, TH		13.79	100.61
 5334223	Carlsbad, CA, US		33.16	-117.35
@@ -5172,7 +5172,7 @@
 2034497	Taonan, CN		45.33	122.78
 1859586	Kazo, JP		36.12	139.60
 3589289	Santa Lucía Cotzumalguapa, GT	Santa Lucia Cotzumalguapa	14.34	-91.02
-2702979	Jönköping, SE	Joenkoeping	57.78	14.16
+2702979	Jönköping, SE	Jonkoping;Joenkoeping	57.78	14.16
 1255264	Tadepalligudem, IN		16.81	81.53
 4998830	Lansing, MI, US		42.73	-84.56
 1274767	Chanduasi, IN		28.45	78.78
@@ -5457,7 +5457,7 @@
 1646678	Cikarang, ID		-6.26	107.15
 2447513	Arlit, NE		18.74	7.39
 418943	Bahārestān, IR	Baharestan	32.49	51.77
-1568737	Ba Đồn, VN	Ba GJon	17.75	106.42
+1568737	Ba Đồn, VN	Ba Don	17.75	106.42
 1258474	Ranebennur, IN		14.62	75.63
 2035970	Longjiang, CN		47.34	123.20
 1897118	Hwado, KR		37.65	127.31
@@ -5801,7 +5801,7 @@
 3109453	Barakaldo, ES		43.30	-2.99
 1005125	Ermelo, ZA		-26.53	29.98
 1803334	Linxi, CN		39.71	118.45
-2774326	Klagenfurt am Wörthersee, AT	Klagenfurt am Woerthersee	46.62	14.31
+2774326	Klagenfurt am Wörthersee, AT	Klagenfurt am Worthersee;Klagenfurt am Woerthersee	46.62	14.31
 2244616	Tiébo, SN	Tiebo	14.63	-16.23
 1271631	Gangtok, IN		27.33	88.61
 1273403	Datia, IN		25.67	78.46
@@ -6051,7 +6051,7 @@
 2356300	Pouytenga, BF		12.25	-0.43
 3619194	Estelí, NI	Esteli	13.09	-86.36
 622428	Soligorsk, BY		52.79	27.54
-1572585	Nghĩa Đô, VN	Nghia GJo	21.05	105.80
+1572585	Nghĩa Đô, VN	Nghia Do	21.05	105.80
 1699323	Monkayo, PH		7.82	126.05
 5397603	South Gate, CA, US		33.95	-118.21
 273140	Jounieh, LB		33.98	35.62
@@ -6063,7 +6063,7 @@
 3195506	Maribor, SI		46.56	15.65
 4779999	Portsmouth, VA, US		36.84	-76.30
 2129101	Muroran, JP		42.32	140.99
-2913366	Gütersloh, DE	Guetersloh	51.91	8.38
+2913366	Gütersloh, DE	Gutersloh;Guetersloh	51.91	8.38
 3437842	Limpio, PY		-25.17	-57.49
 2980916	Saint-Denis, FR		48.94	2.35
 1136469	Khōst, AF	Khost	33.34	69.92
@@ -6201,8 +6201,8 @@
 13118096	Bandar Kinrara, MY		3.05	101.64
 1811594	Fangcheng, CN		33.26	113.00
 5143620	West Albany, NY, US		42.68	-73.78
-13680018	Khương Đình, VN	Khuong GJinh	20.98	105.82
-2688368	Norrköping, SE	Norrkoeping	58.59	16.18
+13680018	Khương Đình, VN	Khuong Dinh	20.98	105.82
+2688368	Norrköping, SE	Norrkoping;Norrkoeping	58.59	16.18
 2395049	Bohicon, BJ		7.18	2.07
 1813755	Daotian, CN		36.83	118.90
 5816605	Yakima, WA, US		46.60	-120.51
@@ -6221,7 +6221,7 @@
 12534340	Kuala Nerus, MY		5.37	103.02
 2229761	Kribi, CM		2.94	9.91
 3121070	Guadalajara, ES		40.63	-3.16
-2934486	Düren, DE	Dueren	50.80	6.49
+2934486	Düren, DE	Duren;Dueren	50.80	6.49
 3077916	České Budějovice, CZ	Ceske Budejovice	48.97	14.47
 356806	Fuwwah, EG		31.20	30.55
 1848499	Yashio, JP		35.82	139.84
@@ -6304,7 +6304,7 @@
 2651513	Darlington, GB		54.52	-1.55
 304184	Muğla, TR	Mugla	37.22	28.37
 1620706	Bang Phlat, TH		13.79	100.50
-2820860	Tübingen, DE	Tuebingen	48.52	9.05
+2820860	Tübingen, DE	Tubingen;Tuebingen	48.52	9.05
 1632823	Pandeglang, ID		-6.31	106.11
 4164143	Miami Beach, FL, US		25.79	-80.13
 1258803	Rajpura, IN		30.48	76.59
@@ -6349,7 +6349,7 @@
 6104111	Pickering, 08, CA		43.90	-79.13
 12991858	Cidade Ocidental, 29, BR		-16.11	-47.93
 1784310	Zhongshu, CN		24.52	103.77
-601594	Türkmenbaşy, TM	Tuerkmenbasy	40.02	52.96
+601594	Türkmenbaşy, TM	Turkmenbasy;Tuerkmenbasy	40.02	52.96
 2637343	Southport, GB		53.65	-3.01
 1806960	Huazhou, CN		21.63	110.58
 1569901	Phú Thọ, VN	Phu Tho	21.40	105.22
@@ -6384,13 +6384,13 @@
 1019704	Bethlehem, ZA		-28.23	28.31
 303827	Niğde, TR	Nigde	37.97	34.68
 6087701	Newmarket, 08, CA		44.05	-79.47
-2875107	Lünen, DE	Luenen	51.62	7.53
+2875107	Lünen, DE	Lunen;Luenen	51.62	7.53
 124210	Meshgīn Shahr, IR	Meshgin Shahr	38.40	47.68
 2160517	Launceston, 06, AU		-41.44	147.13
 1002851	Ga-Rankuwa, ZA		-25.62	27.99
 1810309	Gaoyou, CN		32.79	119.44
 1172663	Kunjah, PK		32.53	73.97
-741855	Lüleburgaz, TR	Lueleburgaz	41.40	27.36
+741855	Lüleburgaz, TR	Luleburgaz;Lueleburgaz	41.40	27.36
 1307741	Myitkyina, MM		25.38	97.40
 10375044	Lqoliaa, MA		30.30	-9.47
 1785777	Yulinshi, CN		38.29	109.74
@@ -6412,7 +6412,7 @@
 4469160	Greenville, NC, US		35.61	-77.37
 3074967	Hradec Králové, CZ	Hradec Kralove	50.21	15.83
 3448011	Saquarema, 21, BR		-22.90	-42.47
-737961	Körfez, TR	Koerfez	40.77	29.78
+737961	Körfez, TR	Korfez;Koerfez	40.77	29.78
 1857334	Mihara, JP		34.40	133.08
 749748	Çankırı, TR	Cankiri	40.60	33.62
 135175	Eslāmābād-e Gharb, IR	Eslamabad-e Gharb	34.11	46.53
@@ -6812,7 +6812,7 @@
 2110506	Yokote, JP		39.32	140.55
 5323060	Alhambra, CA, US		34.10	-118.13
 1650319	Bangil, ID		-7.60	112.82
-13680014	Định Công, VN	GJinh Cong	20.98	105.83
+13680014	Định Công, VN	Dinh Cong	20.98	105.83
 1800107	Nanding, CN		36.75	118.06
 2437732	Birni N Konni, NE		13.80	5.25
 1856569	Moriyama, JP		35.07	135.98
@@ -6921,7 +6921,7 @@
 1277661	Bālāghāt, IN	Balaghat	21.82	80.19
 3902377	Trinidad, BO		-14.83	-64.90
 965401	Phuthaditjhaba, ZA		-28.52	28.82
-749274	Çerkezköy, TR	Cerkezkoey	41.29	28.00
+749274	Çerkezköy, TR	Cerkezkoy;Cerkezkoey	41.29	28.00
 1805334	Jinxiang, CN		27.43	120.61
 1485724	Yurga, RU		55.72	84.89
 2449067	Timbuktu, ML		16.77	-3.01
@@ -6961,7 +6961,7 @@
 1799574	Nanzhang Chengguanzhen, CN		31.78	111.83
 2494610	Hamma Bouziane, DZ		36.41	6.60
 360615	Al Qanāţir al Khayrīyah, EG	Al Qanatir al Khayriyah	30.19	31.14
-13680015	Đông Ngạc, VN	GJong Ngac	21.08	105.77
+13680015	Đông Ngạc, VN	Dong Ngac	21.08	105.77
 12750521	Kisilevsk, RU		54.00	86.65
 2212771	Şabrātah, LY	Sabratah	32.79	12.49
 1832830	Yangp'yŏng, KR	Yangp'yong	37.49	127.49
@@ -7072,7 +7072,7 @@
 1732680	Parit Sulung, MY		1.98	102.88
 1800065	Nangong, CN		37.35	115.39
 2228079	Mbalmayo, CM		3.52	11.50
-1801722	Lüshun, CN	Lueshun	38.80	121.27
+1801722	Lüshun, CN	Lushun;Lueshun	38.80	121.27
 1489246	Troitsk, RU		54.09	61.57
 248370	Mādabā, JO	Madaba	31.72	35.79
 352628	Maţāy, EG	Matay	28.42	30.78
@@ -7216,7 +7216,7 @@
 3464891	Curvelo, 15, BR		-18.76	-44.43
 1592832	Lai Vung, VN		10.26	105.59
 2513882	Mijas, ES		36.60	-4.64
-3639747	Güigüe, VE	Gueiguee	10.08	-67.78
+3639747	Güigüe, VE	Guigue;Gueiguee	10.08	-67.78
 1276988	Bargarh, IN		21.33	83.62
 1549667	Nianzhuang, CN		34.30	117.77
 3036145	Aulnay-sous-Bois, FR		48.94	2.49
@@ -7254,7 +7254,7 @@
 2037823	Dashiqiao, CN		40.64	122.50
 2035511	Panshi, CN		42.94	126.06
 7302847	Palwancha, IN		17.58	80.68
-2864475	Neumünster, DE	Neumuenster	54.07	9.98
+2864475	Neumünster, DE	Neumunster;Neumuenster	54.07	9.98
 3402229	Chapadinha, 13, BR		-3.74	-43.36
 1627459	Serpong, ID		-6.32	106.66
 186827	Meru, KE		0.05	37.66
@@ -7322,7 +7322,7 @@
 3595416	Huehuetenango, GT		15.32	-91.47
 3447839	Senhor do Bonfim, 05, BR		-10.46	-40.19
 2445488	Dosso, NE		13.05	3.19
-2875457	Lüdenscheid, DE	Luedenscheid	51.22	7.63
+2875457	Lüdenscheid, DE	Ludenscheid;Luedenscheid	51.22	7.63
 2470173	Zarzis, TN		33.50	11.11
 3468570	Caçador, 26, BR	Cacador	-26.78	-51.02
 1151254	Phuket, TH		7.89	98.40
@@ -7486,7 +7486,7 @@
 5373327	Milpitas, CA, US		37.43	-121.91
 2540850	Ouarzazate, MA		30.92	-6.89
 3097872	Inowrocław, PL	Inowroclaw	52.80	18.26
-738349	Ünye, TR	UEnye	41.14	37.29
+738349	Ünye, TR	Unye;UEnye	41.14	37.29
 1275391	Bodhan, IN		18.66	77.89
 3449696	Santo Ângelo, 23, BR	Santo Angelo	-28.30	-54.26
 1898494	Songling, CN		31.19	120.72
@@ -7515,7 +7515,7 @@
 1840886	Mungyeong, KR		36.59	128.20
 1277085	Bāramūla, IN	Baramula	34.21	74.34
 2640677	Paisley, GB		55.83	-4.43
-2248385	Keur Médoune, SN	KeurMedoune	14.76	-15.90
+2248385	Keur Médoune, SN	Keur Medoune;KeurMedoune	14.76	-15.90
 4019260	Agua Prieta, MX		31.32	-109.54
 3403353	Canindé, 06, BR	Caninde	-4.36	-39.31
 3171173	Pesaro, IT		43.91	12.92
@@ -7757,7 +7757,7 @@
 6958502	Maozhou, CN		22.76	113.81
 1269217	Jaora, IN		23.64	75.13
 5180225	Bethlehem, PA, US		40.63	-75.37
-2712414	Gävle, SE	Gaevle	60.67	17.14
+2712414	Gävle, SE	Gavle;Gaevle	60.67	17.14
 2955471	Arnsberg, DE		51.38	8.08
 1163224	Topi, PK		34.07	72.62
 933305	Molepolole, BW		-24.41	25.50
@@ -7937,7 +7937,7 @@
 1260040	Pattukkottai, IN		10.42	79.32
 3086024	Siemianowice Śląskie, PL	Siemianowice Slaskie	50.33	19.03
 330134	Negēlē, ET	Negele	5.32	39.58
-4566385	Mayagüez, PR	Mayagueez	18.20	-67.14
+4566385	Mayagüez, PR	Mayaguez;Mayagueez	18.20	-67.14
 256575	Néa Smýrni, GR	Nea Smyrni	37.95	23.71
 347542	Ţāmiyah, EG	Tamiyah	29.48	30.96
 1185206	Joypur Hāt, BD	Joypur Hat	25.10	89.03
@@ -8072,7 +8072,7 @@
 3448221	São Sebastião do Paraíso, 15, BR	Sao Sebastiao do Paraiso	-20.92	-46.99
 1271947	Farīdpur, IN	Faridpur	28.21	79.54
 1163958	Tando Jam, PK		25.43	68.53
-296173	Yüksekova, TR	Yueksekova	37.57	44.29
+296173	Yüksekova, TR	Yuksekova;Yueksekova	37.57	44.29
 2503847	Birkhadem, DZ		36.71	3.05
 2744118	Zaandam, NL		52.44	4.83
 694382	Shakhtarsk, UA		48.06	38.44
@@ -8129,10 +8129,10 @@
 715126	Szolnok, HU		47.18	20.20
 2038139	Changtu, CN		42.78	124.10
 1154770	Ban Ko Sire, TH		7.89	98.43
-2663536	Växjö, SE	Vaexjoe	56.88	14.81
+2663536	Växjö, SE	Vaxjo;Vaexjoe	56.88	14.81
 1807035	Huashan, CN		34.63	116.74
 3199145	Ilidža, BA	Ilidza	43.83	18.31
-2875115	Lüneburg, DE	Lueneburg	53.25	10.42
+2875115	Lüneburg, DE	Luneburg;Lueneburg	53.25	10.42
 1055433	Tôlanaro, MG	Tolanaro	-25.03	46.98
 3980187	El Pueblito, MX		20.54	-100.44
 4691585	Flower Mound, TX, US		33.01	-97.10
@@ -8195,7 +8195,7 @@
 12718676	Lahraouyine, MA		33.54	-7.53
 1502603	Kopeysk, RU		55.12	61.62
 2343822	Eha Amufu, NG		6.66	7.76
-2676176	Södertälje, SE	Soedertaelje	59.20	17.63
+2676176	Södertälje, SE	Sodertalje;Soedertaelje	59.20	17.63
 1271934	Fatehābād, IN	Fatehabad	29.52	75.46
 1277183	Bāpatla, IN	Bapatla	15.90	80.47
 2037240	Gongchangling, CN		41.12	123.45
@@ -8203,7 +8203,7 @@
 2503878	Bir el Ater, DZ		34.74	8.06
 1805757	Jimo, CN		36.39	120.46
 2331005	Malumfashi, NG		11.79	7.62
-1585011	Cổ Đô, VN	Co GJo	21.28	105.36
+1585011	Cổ Đô, VN	Co Do	21.28	105.36
 3460174	Janaúba, 15, BR	Janauba	-15.80	-43.31
 1266154	Koppal, IN		15.35	76.15
 1723481	Buenavista, PH		8.98	125.41
@@ -8262,7 +8262,7 @@
 2759875	Alphen aan den Rijn, NL		52.13	4.66
 310892	Kadirli, TR		37.37	36.10
 3433715	Goya, AR		-29.14	-59.26
-1585660	Châu Đốc, VN	Chau GJoc	10.70	105.12
+1585660	Châu Đốc, VN	Chau Doc	10.70	105.12
 7026870	Phaya Thai, TH		13.78	100.54
 137956	Dārāb, IR	Darab	28.75	54.54
 148565	Şirvan, AZ	Sirvan	39.94	48.93
@@ -8307,7 +8307,7 @@
 1788887	Xinhe, CN		36.92	119.59
 3934608	Moquegua, PE		-17.20	-70.94
 1909053	Shima, CN		28.99	105.92
-3557347	Güira de Melena, CU	Gueira de Melena	22.80	-82.51
+3557347	Güira de Melena, CU	Guira de Melena;Gueira de Melena	22.80	-82.51
 1274821	Chamrajnagar, IN		11.92	76.94
 1635342	Mertoyudan, ID		-7.52	110.23
 3563559	Consolación del Sur, CU	Consolacion del Sur	22.51	-83.51
@@ -8395,7 +8395,7 @@
 355595	Ihnāsyā al Madīnah, EG	Ihnasya al Madinah	29.09	30.94
 1269328	Jamkhandi, IN		16.50	75.29
 1328121	Bogale, MM		16.29	95.40
-3557378	Güines, CU	Gueines	22.84	-82.03
+3557378	Güines, CU	Guines;Gueines	22.84	-82.03
 5406990	Walnut Creek, CA, US		37.91	-122.06
 2639022	Royal Tunbridge Wells, GB		51.13	0.26
 361827	Ad Dilinjāt, EG	Ad Dilinjat	30.83	30.54
@@ -8441,7 +8441,7 @@
 3686561	Chinchiná, CO	Chinchina	4.98	-75.60
 3393452	Ouricuri, 30, BR		-7.88	-40.08
 1849592	Tsuruga, JP		35.65	136.06
-659180	Hämeenlinna, FI	Haemeenlinna	61.00	24.46
+659180	Hämeenlinna, FI	Hameenlinna;Haemeenlinna	61.00	24.46
 4880889	Waterloo, IA, US		42.49	-92.34
 1683340	Tanauan, PH		14.09	121.15
 1798946	Pengcheng, CN		36.43	114.17
@@ -8466,7 +8466,7 @@
 2287790	Issia, CI		6.49	-6.59
 565614	Dolgoprudnyy, RU		55.95	37.50
 3463174	Formiga, 15, BR		-20.46	-45.43
-300399	Söke, TR	Soeke	37.75	27.41
+300399	Söke, TR	Soke;Soeke	37.75	27.41
 3649408	Altagracia de Orituco, VE		9.86	-66.38
 1572565	Nghĩa Lộ, VN	Nghia Lo	21.60	104.52
 1278178	Attili, IN		16.70	81.60
@@ -8570,7 +8570,7 @@
 2522876	Trapani, IT		38.02	12.54
 2640681	Paignton, GB		50.44	-3.57
 1691509	Rosales, PH		15.89	120.63
-1802136	Lüeyang Chengguanzhen, CN	Lueeyang Chengguanzhen	33.33	106.15
+1802136	Lüeyang Chengguanzhen, CN	Lueyang Chengguanzhen;Lueeyang Chengguanzhen	33.33	106.15
 1218239	Tejen, TM		37.38	60.51
 4355843	Gaithersburg, MD, US		39.14	-77.20
 161312	Babati, TZ		-4.22	35.75
@@ -8613,7 +8613,7 @@
 3662075	Tabatinga, 04, BR		-4.23	-69.94
 1792936	Tianliu, CN		37.00	118.78
 1170398	Minchinabad, PK		30.16	73.57
-303700	Ödemiş, TR	OEdemis	38.23	27.97
+303700	Ödemiş, TR	Odemis;OEdemis	38.23	27.97
 1801734	Lushar, CN		36.48	101.56
 12279164	Wanggou, CN		34.67	116.49
 1811305	Fengkou, CN		30.08	113.33
@@ -8652,7 +8652,7 @@
 5380748	Palo Alto, CA, US		37.44	-122.14
 1853237	Saiki, JP		32.95	131.90
 1789427	Wacheng Neighborhood, CN		33.78	114.52
-637219	Seinäjoki, FI	Seinaejoki	62.79	22.83
+637219	Seinäjoki, FI	Seinajoki;Seinaejoki	62.79	22.83
 1254868	Tarn Taran, IN		31.45	74.93
 2863840	Neuwied, DE		50.43	7.47
 3855075	General Pico, AR		-35.66	-63.76
@@ -8740,7 +8740,7 @@
 2501404	Cheria, DZ		35.27	7.75
 928534	Kasungu, MW		-13.03	33.48
 1797543	Qionghu, CN		28.84	112.36
-172082	I‘zāz, SY	I`zaz	36.59	37.05
+172082	I‘zāz, SY	I'zaz;I`zaz	36.59	37.05
 8628059	Thái Hòa, VN	Thai Hoa	18.92	104.97
 3350867	Camucuio, AO		-14.11	13.24
 2005057	Gamping Lor, ID		-7.80	110.33
@@ -9427,7 +9427,7 @@
 8417599	Dashi, CN		30.09	106.22
 3385106	Viçosa do Ceará, 06, BR	Vicosa do Ceara	-3.56	-41.09
 692372	Stryi, UA		49.26	23.85
-2891621	Kempten (Allgäu), DE	Kempten (Allgaeu)	47.73	10.31
+2891621	Kempten (Allgäu), DE	Kempten (Allgau);Kempten (Allgaeu)	47.73	10.31
 2542898	Mdiq, MA		35.68	-5.33
 5334928	Castro Valley, CA, US		37.69	-122.09
 362552	Abū Ḩummuş, EG	Abu Hummus	31.09	30.31
@@ -9452,7 +9452,7 @@
 3707961	La Chorrera, PA		8.88	-79.78
 2112077	Kuroiso, JP		36.97	140.05
 3406442	Barbalha, 06, BR		-7.31	-39.30
-2835482	Schwäbisch Gmünd, DE	Schwaebisch Gmuend	48.80	9.80
+2835482	Schwäbisch Gmünd, DE	Schwabisch Gmund;Schwaebisch Gmuend	48.80	9.80
 5388319	Rocklin, CA, US		38.79	-121.24
 1626758	Slawi, ID		-6.98	109.14
 59611	Gaalkacyo, SO		6.77	47.43
@@ -9709,7 +9709,7 @@
 3089125	Piekary Śląskie, PL	Piekary Slaskie	50.38	18.93
 1710441	Itogon, PH		16.36	120.68
 722437	Békéscsaba, HU	Bekescsaba	46.68	21.10
-2842884	Rüsselsheim am Main, DE	Ruesselsheim am Main	49.99	8.42
+2842884	Rüsselsheim am Main, DE	Russelsheim am Main;Ruesselsheim am Main	49.99	8.42
 878549	Zvishavane, ZW		-20.33	30.07
 5010978	Saint Clair Shores, MI, US		42.50	-82.89
 264194	Agía Paraskeví, GR	Agia Paraskevi	38.02	23.83
@@ -9748,7 +9748,7 @@
 3583102	Sonsonate, SV		13.72	-89.72
 1791428	Wenshang, CN		35.73	116.50
 3461124	Ipirá, 05, BR	Ipira	-12.16	-39.74
-2691459	Mölndal, SE	Moelndal	57.66	12.01
+2691459	Mölndal, SE	Molndal;Moelndal	57.66	12.01
 5358736	Huntington Park, CA, US		33.98	-118.23
 2227402	Meïganga, CM	Meiganga	6.52	14.30
 3006767	La Roche-sur-Yon, FR		46.67	-1.43
@@ -9792,7 +9792,7 @@
 3512208	Azua, DO		18.45	-70.73
 12157056	Wanchaq, PE		-13.52	-71.97
 260133	Chalkída, GR	Chalkida	38.46	23.60
-601417	Oltinko‘l, UZ	Oltinko`l	43.07	58.90
+601417	Oltinko‘l, UZ	Oltinko'l;Oltinko`l	43.07	58.90
 48918	Ābādeh, IR	Abadeh	28.83	53.17
 1253888	Ullal, IN		12.81	74.86
 145449	Abadeh, IR		31.16	52.65
@@ -9974,7 +9974,7 @@
 2739693	Felgueiras, PT		41.37	-8.19
 1744288	Serian, MY		1.17	110.57
 2636675	Streatham, GB		51.43	-0.13
-2919054	Göppingen, DE	Goeppingen	48.70	9.65
+2919054	Göppingen, DE	Goppingen;Goeppingen	48.70	9.65
 3080251	Zgierz, PL		51.86	19.41
 3687025	Caucasia, CO		7.99	-75.19
 4349159	Bowie, MD, US		38.94	-76.73
@@ -10021,7 +10021,7 @@
 1802408	Longtan, CN		28.76	108.96
 1609032	Lop Buri, TH		14.80	100.65
 2595352	Ksar, MR		18.10	-15.96
-2918987	Görlitz, DE	Goerlitz	51.16	14.99
+2918987	Görlitz, DE	Gorlitz;Goerlitz	51.16	14.99
 5344157	Dublin, CA, US		37.70	-121.94
 6155033	St. Albert, 01, CA		53.63	-113.64
 344620	Hagere Maryam, ET		5.63	38.24
@@ -10214,7 +10214,7 @@
 6354934	Aylmer, 10, CA		45.40	-75.81
 1274890	Chakradharpur, IN		22.68	85.63
 3430340	Oberá, AR	Obera	-27.49	-55.12
-316284	Dörtyol, TR	Doertyol	36.84	36.23
+316284	Dörtyol, TR	Dortyol;Doertyol	36.84	36.23
 3396277	Limoeiro, 30, BR		-7.87	-35.45
 3625655	Ureña, VE	Urena	7.92	-72.44
 3403127	Capitão Poço, 16, BR	Capitao Poco	-1.75	-47.06
@@ -10269,7 +10269,7 @@
 3526992	Huauchinango, MX		20.17	-98.05
 784227	Vranje, RS		42.55	21.90
 548442	Kirishi, RU		59.47	32.04
-746666	Gölcük, TR	Goelcuek	40.72	29.82
+746666	Gölcük, TR	Golcuk;Goelcuek	40.72	29.82
 706466	Khartsyzk, UA		48.04	38.14
 2037913	Linghai, CN		41.17	121.37
 3666577	Turbaco, CO		10.33	-75.41
@@ -10419,7 +10419,7 @@
 3182007	Bisceglie, IT		41.24	16.50
 1265911	Kottayam, IN		9.59	76.52
 761228	Pruszków, PL	Pruszkow	52.17	20.81
-320557	Bozüyük, TR	Bozueyuek	39.91	30.04
+320557	Bozüyük, TR	Bozuyuk;Bozueyuek	39.91	30.04
 1254343	Tiruttangal, IN		9.48	77.83
 6825490	Minamiuonuma, JP		37.08	138.87
 2388036	Bossangoa, CF		6.49	17.46
@@ -10536,11 +10536,11 @@
 4903024	Mount Prospect, IL, US		42.07	-87.94
 1259228	Punganūru, IN	Punganuru	13.37	78.57
 1803940	Liangzhai, CN		34.50	116.75
-2806914	Wolfenbüttel, DE	Wolfenbuettel	52.16	10.54
+2806914	Wolfenbüttel, DE	Wolfenbuttel;Wolfenbuettel	52.16	10.54
 2646329	Huyton, GB		53.41	-2.84
 1328218	Bhamo, MM		24.25	97.23
 2263827	Rio de Mouro, PT		38.77	-9.33
-2897216	Hürth, DE	Huerth	50.87	6.87
+2897216	Hürth, DE	Hurth;Huerth	50.87	6.87
 210399	Luputa, CD		-7.16	23.70
 3460242	Jaguaquara, 05, BR		-13.53	-39.97
 2656235	Barry, GB		51.40	-3.28
@@ -10599,7 +10599,7 @@
 3469516	Bom Despacho, 15, BR		-19.74	-45.25
 4903780	Normal, IL, US		40.51	-88.99
 3038334	Ajaccio, FR		41.92	8.74
-3556437	Jagüey Grande, CU	Jagueey Grande	22.53	-81.13
+3556437	Jagüey Grande, CU	Jaguey Grande;Jagueey Grande	22.53	-81.13
 25883	Javānrūd, IR	Javanrud	34.81	46.49
 2643266	Macclesfield, GB		53.26	-2.13
 289847	Az̧ Z̧a‘āyin, QA	Az Za'ayin	25.58	51.48
@@ -10938,7 +10938,7 @@
 3633341	Maiquetía, VE	Maiquetia	10.59	-66.96
 1798462	Puji, CN		36.13	119.72
 13526890	Downtown DC, DC, US		38.89	-77.02
-3646169	Caucagüito, VE	Caucagueito	10.49	-66.74
+3646169	Caucagüito, VE	Caucaguito;Caucagueito	10.49	-66.74
 696108	Pryluky, UA		50.60	32.38
 1172295	Lalian, PK		31.82	72.80
 4763231	Harrisonburg, VA, US		38.45	-78.87
@@ -11084,7 +11084,7 @@
 5380626	Palm Desert, CA, US		33.72	-116.38
 1784272	Zhongxin, CN		26.62	101.27
 1273128	Devakottai, IN		9.95	78.82
-2953436	Bad Homburg vor der Höhe, DE	Bad Homburg vor der Hoehe	50.23	8.62
+2953436	Bad Homburg vor der Höhe, DE	Bad Homburg vor der Hohe;Bad Homburg vor der Hoehe	50.23	8.62
 660561	Porvoo, FI		60.39	25.67
 1278334	Arwal, IN		25.24	84.67
 3458406	Louveira, 27, BR		-23.09	-46.95
@@ -11161,7 +11161,7 @@
 5069297	Grand Island, NE, US		40.93	-98.34
 137268	Sūsangerd, IR	Susangerd	31.56	48.19
 1274664	Changanācheri, IN	Changanacheri	9.44	76.54
-1582367	Đố Sơn, VN	GJo Son	20.71	106.79
+1582367	Đố Sơn, VN	Do Son	20.71	106.79
 1796797	Sanhui, CN		30.08	106.59
 2470088	Jendouba, TN		36.50	8.78
 4694568	Grapevine, TX, US		32.93	-97.08
@@ -11232,7 +11232,7 @@
 8030223	Musina, ZA		-22.35	30.04
 4151871	Coral Gables, FL, US		25.72	-80.27
 1549538	Gangshang, CN		34.52	118.12
-2866110	Neubrück, DE	Neubrueck	51.13	6.64
+2866110	Neubrück, DE	Neubruck;Neubrueck	51.13	6.64
 1266620	Khurai, IN		24.04	78.33
 213576	Kayna, CD		-0.61	29.17
 1645976	Comal, ID		-6.91	109.53
@@ -11273,7 +11273,7 @@
 1513962	Gurlan, UZ		41.84	60.39
 3686255	Cimitarra, CO		6.31	-73.95
 171998	Babīlā, SY	Babila	33.47	36.33
-1581364	Hà Đông, VN	Ha GJong	20.97	105.78
+1581364	Hà Đông, VN	Ha Dong	20.97	105.78
 5287262	Buckeye, AZ, US		33.37	-112.58
 13494597	Naya Gaon, IN		30.78	76.79
 1258201	Repalle, IN		16.02	80.83
@@ -11324,7 +11324,7 @@
 2295065	Suhum, GH		6.04	-0.45
 4796512	Saint Croix, VI		17.73	-64.75
 1261910	Nanjangūd, IN	Nanjangud	12.12	76.68
-13527051	Lhünzhub, CN	Lhuenzhub	29.89	91.26
+13527051	Lhünzhub, CN	Lhunzhub;Lhuenzhub	29.89	91.26
 3139075	Skien, NO		59.21	9.61
 1854530	Ōi, JP	Oi	35.85	139.52
 3925040	Jaru, 24, BR		-10.44	-62.47
@@ -11352,7 +11352,7 @@
 1316703	Kyaukse, MM		21.61	96.14
 1651591	Amahai, ID		-3.34	128.92
 1271874	Forbesganj, IN		26.30	87.27
-1586295	Cần Đước, VN	Can GJuoc	10.51	106.60
+1586295	Cần Đước, VN	Can Duoc	10.51	106.60
 5264870	North La Crosse, WI, US		43.85	-91.25
 5788516	Burien, WA, US		47.47	-122.35
 13157008	Nithari, IN		28.70	77.05
@@ -11480,7 +11480,7 @@
 92430	Al-Hamdaniya, IQ		36.27	43.38
 273675	Aarsâl, LB	Aarsal	34.18	36.42
 1120985	Zaranj, AF		30.96	61.86
-2685750	Östersund, SE	OEstersund	63.18	14.64
+2685750	Östersund, SE	Ostersund;OEstersund	63.18	14.64
 1611439	Chachoengsao, TH		13.69	101.07
 3939470	Huancavelica, PE		-12.79	-74.97
 725712	Vratsa, BG		43.21	23.56
@@ -11578,7 +11578,7 @@
 8456741	Lai Châu, VN	Lai Chau	22.40	103.46
 4392388	Jefferson City, MO, US		38.58	-92.17
 146617	Famagusta, CY		35.12	33.94
-586427	Göyçay, AZ	Goeycay	40.65	47.74
+586427	Göyçay, AZ	Goycay;Goeycay	40.65	47.74
 90150	Tikrīt, IQ	Tikrit	34.62	43.68
 3651438	Santa Elena, EC		-2.23	-80.86
 1519948	Konayev, KZ		43.87	77.06
@@ -11612,24 +11612,24 @@
 1527299	Talas, KG		42.52	72.24
 585156	Shamakhi, AZ		40.63	48.64
 3442727	Durazno, UY		-33.38	-56.52
-589580	Pärnu, EE	Paernu	58.39	24.50
+589580	Pärnu, EE	Parnu;Paernu	58.39	24.50
 2738785	Guarda, PT		40.54	-7.27
 610824	Zugdidi, GE		42.51	41.87
 2463679	Corfu, GR		39.62	19.92
 2455290	Kidal, ML		18.44	1.41
 2428228	Massakory, TD		13.00	15.73
 3582805	Zacatecoluca, SV		13.51	-88.87
-2029945	Mörön, MN	Moeroen	49.63	100.16
+2029945	Mörön, MN	Moron;Moeroen	49.63	100.16
 4142290	Dover, DE, US		39.16	-75.52
 2251911	Fatick, SN		14.33	-16.41
 1607001	Roi Et, TH		16.06	103.65
-746425	Gümüşhane, TR	Guemueshane	40.46	39.47
+746425	Gümüşhane, TR	Gumushane;Guemueshane	40.46	39.47
 2497655	El Meghaïer, DZ	El Meghaier	33.95	5.92
 3203521	Brčko, BA	Brcko	44.87	18.82
 5920288	Charlottetown, 09, CA		46.23	-63.13
 918905	Chinsali, ZM		-10.54	32.08
 789541	Kavadarci, MK		41.43	22.01
-2687700	Nyköping, SE	Nykoeping	58.75	17.01
+2687700	Nyköping, SE	Nykoping;Nykoeping	58.75	17.01
 364367	Aweil, SS		8.76	27.39
 3441665	Minas, UY		-34.38	-55.24
 1607552	Phrae, TH		18.15	100.14
@@ -11802,12 +11802,12 @@
 2474141	Boumerdas, DZ		36.77	3.48
 727696	Razgrad, BG		43.53	26.52
 2781503	Bregenz, AT		47.50	9.75
-162199	Änew, TM	AEnew	37.89	58.52
+162199	Änew, TM	Anew;AEnew	37.89	58.52
 2358100	Manga, BF		11.66	-1.07
 1237980	Kurunegala, LK		7.48	80.37
 1606807	Sa Kaeo, TH		13.81	102.07
 2214433	Nālūt, LY	Nalut	31.87	10.98
-1515436	Ölgii, MN	OElgii	48.97	89.96
+1515436	Ölgii, MN	Olgii;OElgii	48.97	89.96
 4292188	Frankfort, KY, US		38.20	-84.87
 256866	Mytilene, GR		39.11	26.56
 1611453	Buri Ram, TH		14.99	103.10
@@ -11869,7 +11869,7 @@
 3637721	La Guaira, VE		10.60	-66.93
 3576686	Gros Islet, LC		14.07	-60.95
 148106	Fuzuli, AZ		39.60	47.15
-2707684	Härnösand, SE	Haernoesand	62.63	17.94
+2707684	Härnösand, SE	Harnosand;Haernoesand	62.63	17.94
 1822029	Stung Treng, KH		13.53	105.97
 1655078	Muang Xay, LA		20.69	101.98
 786565	Radovis, MK		41.64	22.46
@@ -11883,7 +11883,7 @@
 195298	Kajiado, KE		-1.85	36.78
 1608452	Nan, TH		18.78	100.78
 195821	Kabarnet, KE		0.49	35.74
-2766429	Sankt Pölten, AT	Sankt Poelten	48.21	15.64
+2766429	Sankt Pölten, AT	Sankt Polten;Sankt Poelten	48.21	15.64
 1150965	Ranong, TH		9.97	98.63
 1607983	Pathum Thani, TH		14.01	100.53
 3577887	Kingstown, VC		13.16	-61.23
@@ -11929,7 +11929,7 @@
 174979	Artashat, AM		39.95	44.55
 457065	Ogre, LV		56.82	24.61
 2029656	Undurkhaan, MN		47.32	110.66
-2029156	Sühbaatar, MN	Suehbaatar	50.23	106.21
+2029156	Sühbaatar, MN	Suhbaatar;Suehbaatar	50.23	106.21
 1831112	Kampot, KH		10.61	104.18
 3357247	Gobabis, NA		-22.45	18.97
 2562501	Sliema, MT		35.91	14.50

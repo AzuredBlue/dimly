@@ -44,6 +44,8 @@ fn search(text: &str) -> Vec<SharedString> {
             line.split('\t')
                 .skip(1)
                 .take(2)
+                // Some have two spellings without accents: Zurich;Zuerich.
+                .flat_map(|s| s.split(';'))
                 .any(|s| s.to_lowercase().starts_with(&prefix))
         })
         .filter_map(parse)
@@ -145,6 +147,14 @@ mod tests {
         assert_eq!(day_of_year(20_088), (365, true)); // 31 December 2024
         assert_eq!(day_of_year(20_089), (0, false)); // 1 January 2025
         assert_eq!(day_of_year(11_016), (59, true)); // 29 February 2000
+    }
+
+    #[test]
+    fn cities_are_found_without_their_accents() {
+        for text in ["Zürich", "zurich", "zuerich"] {
+            assert_eq!(search(text)[0], "Zürich, CH");
+        }
+        assert_eq!(search("dong hoi")[0], "Đồng Hới, VN");
     }
 
     #[test]
