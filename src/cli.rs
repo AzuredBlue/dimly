@@ -202,9 +202,7 @@ impl App {
             } else {
                 command.value
             };
-            pending
-                .done
-                .extend(group.iter().map(|&i| self.entries[i].id.clone()));
+            pending.done.extend(self.ids(&group));
             self.set_manual(&group, value.clamp(0, 100) as u32);
         }
         if waiting {

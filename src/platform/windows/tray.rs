@@ -83,10 +83,6 @@ impl Tray {
         }
     }
 
-    pub fn hwnd(&self) -> HWND {
-        self.nid.hWnd
-    }
-
     pub fn icon_rect(&self) -> Option<RECT> {
         let id = NOTIFYICONIDENTIFIER {
             cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32,

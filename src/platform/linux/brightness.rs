@@ -2,7 +2,7 @@
 //! slider and Dimly's agree.
 use super::outputs::{Edid, Output, outputs};
 use super::{bus, ddc};
-use crate::display::{Brightness, Controls, Display, Result};
+use crate::display::{Brightness, Controls, Display, Result, percent, raw};
 use crate::with_app;
 use std::cmp::Reverse;
 
@@ -32,11 +32,11 @@ impl Screen {
 impl Brightness for Screen {
     fn get(&mut self) -> Result<u32> {
         let raw: i32 = self.property("Brightness")?;
-        Ok(((raw.clamp(0, self.max) * 100 + self.max / 2) / self.max) as u32)
+        Ok(percent(raw.max(0) as u32, self.max as u32))
     }
 
     fn set(&mut self, percent: u32) -> Result<()> {
-        let raw = (percent.min(100) as i32 * self.max + 50) / 100;
+        let raw = raw(percent, self.max as u32) as i32;
         let to = (SERVICE, &*self.path, DISPLAY);
         bus::call(to, "SetBrightness", &(raw, SUPPRESS_INDICATOR))?;
         Ok(())

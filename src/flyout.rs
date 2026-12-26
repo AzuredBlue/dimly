@@ -1,32 +1,19 @@
-use crate::display::Controls;
+use crate::display::{Controls, VCP_CONTRAST};
 use crate::platform::Rect;
 use crate::platform::window::{self, Popup};
 use crate::ui::{Flyout, MonitorControls, Quick, QuickAction, Row, Style};
+use crate::with_app;
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use slint::{ComponentHandle, ModelRc, PhysicalPosition, VecModel};
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Logical pixels between the flyout and the work area edges.
 const MARGIN: f32 = 12.0;
 
-pub struct Callbacks {
-    pub set: Box<dyn Fn(usize, u32)>,
-    pub preset: Box<dyn Fn(u32)>,
-    pub expand: Box<dyn Fn(usize)>,
-    /// Row, VCP code and value.
-    pub control: Box<dyn Fn(usize, u8, u32)>,
-    /// Row and the index of the chosen input.
-    pub input: Box<dyn Fn(usize, usize)>,
-    pub settings: Box<dyn Fn()>,
-    pub quick: Box<dyn Fn(QuickAction)>,
-    pub closed: Box<dyn Fn()>,
-}
-
 struct OpenFlyout {
     ui: Flyout,
-    callbacks: Rc<Callbacks>,
     anchor: Option<Rect>,
     popup: Rc<Popup>,
 }
@@ -46,44 +33,57 @@ pub fn restyle() {
     });
 }
 
-pub fn show(
-    rows: Rc<VecModel<Row>>,
-    presets: &[u32],
-    step: i32,
-    anchor: Option<Rect>,
-    callbacks: Callbacks,
-) {
-    if is_open() {
-        return;
-    }
+pub fn show(rows: Rc<VecModel<Row>>, presets: &[u32], step: i32, anchor: Option<Rect>) {
     #[cfg(feature = "trace")]
-    let start = std::time::Instant::now();
-    let callbacks = Rc::new(callbacks);
+    let start = Instant::now();
     let ui = crate::ui::new_popup(Flyout::new);
     crate::ui::style(ui.global::<Style>());
     ui.set_rows(ModelRc::from(rows));
     ui.set_step(step);
-    let c = callbacks.clone();
-    ui.on_set_brightness(move |i, v| (c.set)(i as usize, v as u32));
+    ui.on_set_brightness(|row, v| {
+        with_app(|a| {
+            let group = a.groups[row as usize].clone();
+            a.set_manual(&group, v as u32);
+            a.show_quick();
+        })
+    });
     ui.set_presets(ModelRc::new(VecModel::from_iter(
         presets.iter().map(|&p| p as i32),
     )));
-    let c = callbacks.clone();
-    ui.on_preset(move |v| (c.preset)(v as u32));
-    let c = callbacks.clone();
-    ui.on_expand(move |row| (c.expand)(row as usize));
-    let c = callbacks.clone();
-    ui.on_control_changed(move |row, code, v| (c.control)(row as usize, code as u8, v as u32));
-    let c = callbacks.clone();
-    ui.on_input_selected(move |row, n| (c.input)(row as usize, n as usize));
-    ui.on_dismiss(close);
-    let c = callbacks.clone();
-    ui.on_open_settings(move || {
-        close();
-        (c.settings)();
+    ui.on_preset(|v| crate::set_all(|_| v));
+    ui.on_expand(|row| crate::toggle_panel(row as usize));
+    ui.on_control_changed(|row, code, value| {
+        with_app(|a| {
+            let Some(p) = a.panel.as_mut().filter(|p| p.row == row as usize) else {
+                return;
+            };
+            let code = code as u8;
+            match code {
+                VCP_CONTRAST => p.shown.contrast = value,
+                _ => p.shown.volume = value,
+            }
+            for e in a.entries.iter().filter(|e| p.keys.contains(&e.key)) {
+                e.worker.set_control(code, value as u32);
+            }
+        })
     });
-    let c = callbacks.clone();
-    ui.on_quick_action(move |action| (c.quick)(action));
+    ui.on_input_selected(|row, n| crate::select_input(row as usize, n as usize));
+    ui.on_dismiss(close);
+    ui.on_open_settings(|| {
+        close();
+        crate::open_settings();
+    });
+    ui.on_quick_action(|action| match action {
+        QuickAction::Link => crate::set_linked(!with_app(|a| a.config.linked)),
+        QuickAction::Refresh => {
+            crate::reenumerate();
+            with_app(|a| a.show_quick());
+        }
+        QuickAction::Resume => with_app(|a| {
+            a.resume_schedule();
+            a.show_quick();
+        }),
+    });
     let popup = Rc::new(Popup::place(&ui, position(&ui, anchor)));
     let p = popup.clone();
     let weak = ui.as_weak();
@@ -117,12 +117,7 @@ pub fn show(
         EventResult::Propagate
     });
     ui.show().unwrap();
-    OPEN.set(Some(OpenFlyout {
-        ui,
-        callbacks,
-        anchor,
-        popup,
-    }));
+    OPEN.set(Some(OpenFlyout { ui, anchor, popup }));
 }
 
 pub fn reposition(anchor: Option<Rect>) {
@@ -197,18 +192,19 @@ fn input_name(code: u32) -> String {
 }
 
 pub fn close() {
-    let Some(OpenFlyout {
-        ui,
-        callbacks,
-        popup,
-        ..
-    }) = OPEN.take()
-    else {
+    let Some(OpenFlyout { ui, popup, .. }) = OPEN.take() else {
         return;
     };
     popup.stop();
     let _ = ui.hide();
-    (callbacks.closed)();
+    with_app(|a| {
+        a.rows = None;
+        a.panel = None;
+        a.closed_at = Some(Instant::now());
+        a.watch_hung();
+    });
+    #[cfg(feature = "trace")]
+    crate::trace::event("flyout closed");
     crate::ui::trim_soon();
     // This can run inside one of the flyout's own callbacks, so it is dropped afterwards.
     slint::Timer::single_shot(Duration::ZERO, move || drop(ui));

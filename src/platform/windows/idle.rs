@@ -1,4 +1,3 @@
-use super::tray::{TRAY, Tray};
 use crate::{App, with_app};
 use slint::TimerMode;
 use std::time::Duration;
@@ -11,10 +10,7 @@ use windows::Win32::UI::Input::{
 // Only request a wake notification while dimmed. No input contents are read.
 fn listen(on: bool) -> bool {
     let target = if on {
-        let Some(hwnd) = TRAY.with_borrow(|t| t.as_ref().map(Tray::hwnd)) else {
-            return false;
-        };
-        hwnd
+        super::WINDOW.get()
     } else {
         Default::default()
     };
@@ -52,31 +48,20 @@ impl App {
             elapsed
         };
         if elapsed >= delay {
-            let generation = self.idle.generation;
-            std::thread::spawn(move || {
-                let active = crate::idle::playing();
-                let _ = slint::invoke_from_event_loop(move || {
-                    with_app(|a| {
-                        if a.idle.generation != generation {
-                            return;
-                        }
-                        #[cfg(feature = "trace")]
-                        crate::trace::event(&format!("playback {active}"));
-                        if active || !listen(true) {
-                            a.reset_idle();
-                            return;
-                        }
-                        let mut current = last;
-                        if unsafe { GetLastInputInfo(&mut current) }.as_bool()
-                            && current.dwTime == last.dwTime
-                        {
-                            a.dim(true);
-                        } else {
-                            listen(false);
-                            a.reset_idle();
-                        }
-                    })
-                });
+            crate::idle::idled(self.idle.generation, move |a| {
+                if !listen(true) {
+                    a.reset_idle();
+                    return;
+                }
+                let mut current = last;
+                if unsafe { GetLastInputInfo(&mut current) }.as_bool()
+                    && current.dwTime == last.dwTime
+                {
+                    a.dim(true);
+                } else {
+                    listen(false);
+                    a.reset_idle();
+                }
             });
             return;
         }

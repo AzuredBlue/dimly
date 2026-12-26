@@ -10,9 +10,8 @@ use std::cell::Cell;
 use std::ffi::CString;
 use std::fs::File;
 use std::os::unix::fs::FileExt;
-use wayland_client::globals::{GlobalListContents, registry_queue_init};
+use wayland_client::globals::registry_queue_init;
 use wayland_client::protocol::wl_keyboard::{self, WlKeyboard};
-use wayland_client::protocol::wl_registry::{self, WlRegistry};
 use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop};
 use xkbcommon_dl::{
@@ -349,18 +348,7 @@ impl Dispatch<WlKeyboard, ()> for Keymap {
     }
 }
 
-impl Dispatch<WlRegistry, GlobalListContents> for Keymap {
-    fn event(
-        _: &mut Self,
-        _: &WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
+ignore_registry!(Keymap);
 delegate_noop!(Keymap: ignore WlSeat);
 
 #[cfg(test)]

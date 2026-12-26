@@ -1,9 +1,8 @@
 //! The outputs KWin shows, and the monitors connected to them.
 use crate::platform::Rect;
 use std::path::PathBuf;
-use wayland_client::globals::{GlobalListContents, registry_queue_init};
+use wayland_client::globals::registry_queue_init;
 use wayland_client::protocol::wl_output::{self, WlOutput};
-use wayland_client::protocol::wl_registry::{self, WlRegistry};
 use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop};
 use wayland_protocols::xdg::xdg_output::zv1::client::zxdg_output_manager_v1::ZxdgOutputManagerV1;
 use wayland_protocols::xdg::xdg_output::zv1::client::zxdg_output_v1::{self, ZxdgOutputV1};
@@ -11,6 +10,7 @@ use wayland_protocols_plasma::output_order::v1::client::kde_output_order_v1::{
     self, KdeOutputOrderV1,
 };
 
+#[derive(Default)]
 pub struct Output {
     /// Its connector, such as DP-1.
     pub name: String,
@@ -134,15 +134,7 @@ pub fn outputs() -> Vec<Output> {
                 if let Some(places) = &places {
                     places.get_xdg_output(&output, &handle, output.clone());
                 }
-                let area = Rect {
-                    left: 0,
-                    top: 0,
-                    right: 0,
-                    bottom: 0,
-                };
-                let name = String::new();
-                let pixels = 0;
-                state.outputs.push((output, Output { name, area, pixels }));
+                state.outputs.push((output, Output::default()));
             }
         }
         queue.roundtrip(&mut state).ok()?;
@@ -226,18 +218,7 @@ impl Dispatch<KdeOutputOrderV1, ()> for State {
     }
 }
 
-impl Dispatch<WlRegistry, GlobalListContents> for State {
-    fn event(
-        _: &mut Self,
-        _: &WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
+ignore_registry!(State);
 delegate_noop!(State: ZxdgOutputManagerV1);
 
 #[cfg(test)]

@@ -2,8 +2,7 @@
 use super::bus;
 use crate::{App, defer, with_app};
 use std::cell::{OnceCell, RefCell};
-use wayland_client::globals::{GlobalListContents, registry_queue_init};
-use wayland_client::protocol::wl_registry::{self, WlRegistry};
+use wayland_client::globals::registry_queue_init;
 use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, delegate_noop};
 use wayland_protocols::ext::idle_notify::v1::client::ext_idle_notification_v1::{
@@ -89,7 +88,9 @@ impl Dispatch<ExtIdleNotificationV1, Wait> for State {
         _: &QueueHandle<Self>,
     ) {
         match event {
-            ext_idle_notification_v1::Event::Idled if dims => idled(generation),
+            ext_idle_notification_v1::Event::Idled if dims => {
+                crate::idle::idled(generation, |a| a.dim(true))
+            }
             ext_idle_notification_v1::Event::Resumed => defer(move || {
                 with_app(|a| {
                     if a.idle.generation == generation {
@@ -102,39 +103,7 @@ impl Dispatch<ExtIdleNotificationV1, Wait> for State {
     }
 }
 
-/// Dims unless something is playing.
-fn idled(generation: u64) {
-    std::thread::spawn(move || {
-        let active = crate::idle::playing();
-        defer(move || {
-            with_app(|a| {
-                if a.idle.generation != generation {
-                    return;
-                }
-                #[cfg(feature = "trace")]
-                crate::trace::event(&format!("playback {active}"));
-                if active {
-                    a.reset_idle();
-                } else {
-                    a.dim(true);
-                }
-            })
-        });
-    });
-}
-
-impl Dispatch<WlRegistry, GlobalListContents> for State {
-    fn event(
-        _: &mut Self,
-        _: &WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
+ignore_registry!(State);
 delegate_noop!(State: ExtIdleNotifierV1);
 delegate_noop!(State: ignore WlSeat);
 

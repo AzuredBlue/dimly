@@ -12,13 +12,12 @@ use slint::winit_030::winit::raw_window_handle::{
 use slint::winit_030::winit::window::{Icon, Window, WindowAttributes};
 use slint::{ComponentHandle, PhysicalPosition};
 use std::cell::{Cell, OnceCell, RefCell};
-use wayland_backend::client::{Backend, ObjectId};
-use wayland_client::globals::{GlobalListContents, registry_queue_init};
-use wayland_client::protocol::wl_registry::{self, WlRegistry};
+use wayland_client::backend::{Backend, ObjectId};
+use wayland_client::globals::registry_queue_init;
 use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_client::protocol::wl_shm::WlShm;
 use wayland_client::protocol::wl_surface::WlSurface;
-use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, delegate_noop};
+use wayland_client::{Connection, EventQueue, Proxy, QueueHandle, delegate_noop};
 use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::{
     zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1 as ShortcutsInhibitManager,
     zwp_keyboard_shortcuts_inhibitor_v1::ZwpKeyboardShortcutsInhibitorV1 as ShortcutsInhibitor,
@@ -140,7 +139,7 @@ impl Popup {
     }
 
     /// Shows `ui` in place on top, without taking the focus. KWin animates it, so it does not slide.
-    pub fn slide<T: ComponentHandle>(_: &T, position: PhysicalPosition, _: (i32, i32)) -> Self {
+    pub fn slide<T: ComponentHandle>(_: &T, position: PhysicalPosition) -> Self {
         Self::new(position, Role::Onscreendisplay)
     }
 
@@ -190,18 +189,7 @@ impl Popup {
     }
 }
 
-impl Dispatch<WlRegistry, GlobalListContents> for State {
-    fn event(
-        _: &mut Self,
-        _: &WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
+ignore_registry!(State);
 delegate_noop!(State: OrgKdePlasmaShell);
 delegate_noop!(State: OrgKdePlasmaSurface);
 delegate_noop!(State: ignore WlSeat);

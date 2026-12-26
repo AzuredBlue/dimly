@@ -96,15 +96,10 @@ pub fn bind(ui: &SettingsWindow) {
     let weak = ui.as_weak();
     ui.on_apps_requested(move || {
         let Some(ui) = weak.upgrade() else { return };
-        let taken = with_app(|a| {
-            a.config
-                .apps
-                .iter()
-                .map(|r| r.0.clone())
-                .collect::<Vec<_>>()
-        });
-        let apps = running().into_iter().filter(|exe| !taken.contains(exe));
-        let choices = std::iter::once("Add an app…".into()).chain(apps.map(SharedString::from));
+        let mut apps = running();
+        with_app(|a| apps.retain(|exe| a.config.apps.iter().all(|r| r.0 != *exe)));
+        let apps = apps.into_iter().map(SharedString::from);
+        let choices = std::iter::once("Add an app…".into()).chain(apps);
         ui.set_running_apps(ModelRc::new(VecModel::from_iter(choices)));
     });
     let weak = ui.as_weak();

@@ -47,9 +47,6 @@ use windows::core::{BOOL, HSTRING, PCSTR, w};
 const WM_OPEN: u32 = WM_APP + 3;
 /// Posted by the mouse hook with the wheel delta in wparam.
 const WM_WHEEL: u32 = WM_APP + 4;
-/// Trace-only: feeds the mouse hook a cursor outside the tray icon, which no hidden desktop does.
-#[cfg(feature = "trace")]
-const WM_HOOK_TEST: u32 = WM_APP + 5;
 const ID_SETTINGS: usize = 1;
 const ID_EXIT: usize = 2;
 const ID_OFF: usize = 3;
@@ -322,12 +319,8 @@ unsafe extern "system" fn mouse_hook(code: i32, wp: WPARAM, lp: LPARAM) -> LRESU
         if !over {
             remove_hook();
         } else if wp.0 as u32 == WM_MOUSEWHEEL {
-            if let Some(hwnd) = TRAY.with_borrow(|t| t.as_ref().map(Tray::hwnd)) {
-                let delta = (info.mouseData >> 16) as u16;
-                unsafe {
-                    let _ = PostMessageW(Some(hwnd), WM_WHEEL, WPARAM(delta as usize), LPARAM(0));
-                }
-            }
+            let delta = WPARAM((info.mouseData >> 16) as u16 as usize);
+            let _ = unsafe { PostMessageW(Some(WINDOW.get()), WM_WHEEL, delta, LPARAM(0)) };
             return LRESULT(1);
         }
     }
@@ -380,18 +373,6 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
         WM_HOTKEY => {
             let id = wp.0 as i32;
             defer(move || crate::hotkeys::pressed(id));
-        }
-        #[cfg(feature = "trace")]
-        WM_HOOK_TEST => {
-            let info = MSLLHOOKSTRUCT {
-                pt: POINT { x: -1, y: -1 },
-                mouseData: 0,
-                flags: 0,
-                time: 0,
-                dwExtraInfo: 0,
-            };
-            let lp = LPARAM((&raw const info) as isize);
-            unsafe { mouse_hook(HC_ACTION as i32, WPARAM(WM_MOUSEMOVE as usize), lp) };
         }
         WM_DISPLAYCHANGE | WM_DEVICECHANGE | WM_POWERBROADCAST if hotplug::changed(msg, wp, lp) => {
             #[cfg(feature = "trace")]

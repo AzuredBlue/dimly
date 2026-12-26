@@ -74,12 +74,8 @@ impl Popup {
         Self::default()
     }
 
-    /// Slides `ui` to its place from `offset` away.
-    pub fn slide<T: ComponentHandle + 'static>(
-        ui: &T,
-        position: PhysicalPosition,
-        offset: (i32, i32),
-    ) -> Self {
+    /// Slides `ui` up to its place.
+    pub fn slide<T: ComponentHandle + 'static>(ui: &T, position: PhysicalPosition) -> Self {
         let mut enabled = windows::core::BOOL(0);
         let animations = unsafe {
             SystemParametersInfoW(
@@ -97,10 +93,7 @@ impl Popup {
             return animation;
         }
         let at = move |fraction: f32| {
-            PhysicalPosition::new(
-                position.x + (offset.0 as f32 * fraction).round() as i32,
-                position.y + (offset.1 as f32 * fraction).round() as i32,
-            )
+            PhysicalPosition::new(position.x, position.y + (8. * fraction).round() as i32)
         };
         ui.window().set_position(at(1.));
         let weak = ui.as_weak();

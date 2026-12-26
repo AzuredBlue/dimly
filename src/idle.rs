@@ -1,4 +1,4 @@
-use crate::{App, platform, with_app};
+use crate::{App, defer, platform, with_app};
 use slint::Timer;
 
 #[derive(Default)]
@@ -77,8 +77,29 @@ pub fn testing() -> bool {
         && std::env::var_os("DIMLY_TEST_IDLE").is_some()
 }
 
+/// Dims with `dim` unless something is playing.
+pub fn idled(generation: u64, dim: impl FnOnce(&mut App) + Send + 'static) {
+    std::thread::spawn(move || {
+        let active = playing();
+        defer(move || {
+            with_app(|a| {
+                if a.idle.generation != generation {
+                    return;
+                }
+                #[cfg(feature = "trace")]
+                crate::trace::event(&format!("playback {active}"));
+                if active {
+                    a.reset_idle();
+                } else {
+                    dim(a);
+                }
+            })
+        });
+    });
+}
+
 /// Whether something is playing, which puts the dimming off.
-pub fn playing() -> bool {
+fn playing() -> bool {
     #[cfg(feature = "trace")]
     if testing()
         && let Ok(mock) = std::env::var("DIMLY_TEST_PLAYBACK")

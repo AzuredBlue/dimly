@@ -10,7 +10,7 @@ pub use self::linux::*;
 pub use self::windows::*;
 
 /// A rectangle on the desktop; `right` and `bottom` are just outside it.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Rect {
     pub left: i32,
     pub top: i32,

@@ -40,7 +40,7 @@ pub fn title(action: Action) -> String {
 }
 
 const IN_USE: &str = "In use by another app";
-const USED_BY_OTHER: &str = "Used by the other shortcut";
+const USED_BY_OTHER: &str = "Used by another shortcut";
 const ADD_MODIFIER: &str = if cfg!(windows) {
     "Add Ctrl, Alt, Shift or Win"
 } else {

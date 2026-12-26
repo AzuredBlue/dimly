@@ -53,22 +53,7 @@ pub fn set_controls(id: &str, c: &Controls) {
     });
 }
 
-pub struct Preferences {
-    pub linkable: bool,
-    pub linked: bool,
-    pub step: u32,
-    pub invert_scroll: bool,
-    pub osd_position: u32,
-}
-
-pub fn show(
-    displays: Vec<DisplaySettings>,
-    prefs: Preferences,
-    on_step: impl Fn(u32) + 'static,
-    on_osd_position: impl Fn(u32) + 'static,
-    on_linked: impl Fn(bool) + 'static,
-    on_display: impl Fn(usize, DisplaySettings) + 'static,
-) {
+pub fn show(displays: Vec<DisplaySettings>, on_display: impl Fn(usize, DisplaySettings) + 'static) {
     if let Some(open) = OPEN.with_borrow(|w| w.as_ref().map(ComponentHandle::clone_strong)) {
         open.window().set_minimized(false);
         window::focus(open.window());
@@ -103,20 +88,32 @@ pub fn show(
             p.remove(i as usize);
         })
     });
-    crate::with_app(|a| ui.set_presets(presets(&a.config.presets)));
-    ui.set_invert_scroll(prefs.invert_scroll);
+    crate::with_app(|a| {
+        ui.set_presets(presets(&a.config.presets));
+        ui.set_invert_scroll(a.config.invert_scroll);
+        ui.set_linkable(a.linkable());
+        ui.set_linked(a.config.linked);
+        ui.set_step(a.config.step as i32);
+        ui.set_osd_position(a.config.osd_position as i32);
+    });
     ui.on_invert_scroll_toggled(|invert| {
         crate::with_app(|a| {
             a.config.invert_scroll = invert;
             a.config.save();
         });
     });
-    ui.set_linkable(prefs.linkable);
-    ui.set_linked(prefs.linked);
-    ui.set_step(prefs.step as i32);
-    ui.set_osd_position(prefs.osd_position as i32);
-    ui.on_osd_position_changed(move |index| on_osd_position(index as u32));
-    ui.on_step_changed(move |v| on_step(v as u32));
+    ui.on_osd_position_changed(|index| {
+        crate::with_app(|a| {
+            a.config.osd_position = index as u32;
+            a.config.save();
+        })
+    });
+    ui.on_step_changed(|v| {
+        crate::with_app(|a| {
+            a.config.step = (v as u32).clamp(1, 25);
+            a.config.save();
+        })
+    });
     ui.set_displays(ModelRc::new(VecModel::from(displays)));
     crate::with_app(|a| {
         let controls = a.entries.iter().map(|e| DisplayControls {
@@ -141,7 +138,7 @@ pub fn show(
         })
     });
     ui.on_autostart_toggled(platform::config::set_autostart);
-    ui.on_linked_toggled(on_linked);
+    ui.on_linked_toggled(crate::set_linked);
     ui.on_display_changed(move |i, d| on_display(i as usize, d));
     crate::idle::bind(&ui);
     crate::schedule::bind(&ui);

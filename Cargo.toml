@@ -51,8 +51,7 @@ libc = "0.2"
 libloading = "0.8"
 memmap2 = "0.9"
 slint = { version = "=1.19.1", default-features = false, features = ["backend-winit-wayland", "unstable-fontique-012"] }
-wayland-backend = { version = "0.3", features = ["client_system"] }
-wayland-client = "0.31"
+wayland-client = { version = "0.31", features = ["system"] }
 wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
 wayland-protocols-plasma = { version = "0.3", features = ["client"] }
 xkbcommon-dl = "0.4"

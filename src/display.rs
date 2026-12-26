@@ -105,20 +105,6 @@ pub fn unique_ids(displays: &mut [Display]) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    struct Dummy;
-
-    impl Brightness for Dummy {
-        fn get(&mut self) -> Result<u32> {
-            Ok(0)
-        }
-
-        fn set(&mut self, _: u32) -> Result<()> {
-            Ok(())
-        }
-    }
-
     #[test]
     fn inputs() {
         let caps = "(prot(monitor)type(lcd)cmds(01 02 03)vcp(02 04 14(05 08 0B) 60( 0F 11 12) 62 D6(01 04))mccs_ver(2.1))";
@@ -133,15 +119,8 @@ mod tests {
 
     #[test]
     fn unique_ids() {
-        let mut displays: Vec<Display> = ["", "", "a", "a#2", "a", "b\tc"]
-            .into_iter()
-            .map(|id| Display {
-                id: id.into(),
-                name: String::new(),
-                monitor: String::new(),
-                backend: Box::new(Dummy),
-            })
-            .collect();
+        let monitor = crate::tests::Monitor::new(0);
+        let mut displays = ["", "", "a", "a#2", "a", "b\tc"].map(|id| monitor.display(id));
         super::unique_ids(&mut displays);
         let ids: Vec<&str> = displays.iter().map(|d| d.id.as_str()).collect();
         assert_eq!(ids, ["display", "display#2", "a", "a#2", "a#3", "b c"]);

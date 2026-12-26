@@ -26,7 +26,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-use ui::{DisplaySettings, MonitorControls, Quick, QuickAction, Row};
+use ui::{DisplaySettings, MonitorControls, Quick, Row};
 use worker::Worker;
 
 /// A tray click pressed this soon after the flyout closed is the click that closed it.
@@ -79,6 +79,7 @@ struct Panel {
     shown: MonitorControls,
 }
 
+#[derive(Default)]
 struct App {
     entries: Vec<Entry>,
     unsent: HashMap<String, u32>,
@@ -118,11 +119,14 @@ impl App {
         }
     }
 
+    /// The entries that are not hidden.
+    fn shown(&self) -> impl Iterator<Item = usize> {
+        (0..self.entries.len()).filter(|&i| !self.prefs(i).hidden)
+    }
+
     /// The entries behind each flyout row: one per shown display, or all of them when linked.
     fn groups(&self) -> Vec<Vec<usize>> {
-        let shown: Vec<usize> = (0..self.entries.len())
-            .filter(|&i| !self.prefs(i).hidden)
-            .collect();
+        let shown: Vec<usize> = self.shown().collect();
         if self.config.linked && shown.len() > 1 {
             return vec![shown];
         }
@@ -131,8 +135,7 @@ impl App {
 
     /// Whether more than one display is shown, so they can be linked.
     fn linkable(&self) -> bool {
-        let shown = (0..self.entries.len()).filter(|&i| !self.prefs(i).hidden);
-        shown.count() > 1
+        self.shown().count() > 1
     }
 
     fn ids(&self, group: &[usize]) -> Vec<String> {
@@ -309,60 +312,7 @@ fn open_flyout() {
         let stuck = COMPLETE.get() == Some(false) || a.entries.iter().any(|e| e.failed);
         (rows, a.config.presets.clone(), a.config.wheel_step(), stuck)
     });
-    flyout::show(
-        rows,
-        &presets,
-        step,
-        anchor,
-        flyout::Callbacks {
-            set: Box::new(|row, v| {
-                with_app(|a| {
-                    let group = a.groups[row].clone();
-                    a.set_manual(&group, v);
-                    a.show_quick();
-                })
-            }),
-            preset: Box::new(|v| set_all(|_| v as i32)),
-            expand: Box::new(toggle_panel),
-            control: Box::new(|row, code, value| {
-                with_app(|a| {
-                    let Some(p) = a.panel.as_mut().filter(|p| p.row == row) else {
-                        return;
-                    };
-                    match code {
-                        display::VCP_CONTRAST => p.shown.contrast = value as i32,
-                        _ => p.shown.volume = value as i32,
-                    }
-                    for e in a.entries.iter().filter(|e| p.keys.contains(&e.key)) {
-                        e.worker.set_control(code, value);
-                    }
-                })
-            }),
-            input: Box::new(select_input),
-            settings: Box::new(open_settings),
-            quick: Box::new(|action| match action {
-                QuickAction::Link => set_linked(!with_app(|a| a.config.linked)),
-                QuickAction::Refresh => {
-                    reenumerate();
-                    with_app(|a| a.show_quick());
-                }
-                QuickAction::Resume => with_app(|a| {
-                    a.resume_schedule();
-                    a.show_quick();
-                }),
-            }),
-            closed: Box::new(|| {
-                with_app(|a| {
-                    a.rows = None;
-                    a.panel = None;
-                    a.closed_at = Some(Instant::now());
-                    a.watch_hung();
-                    #[cfg(feature = "trace")]
-                    trace::event("flyout closed");
-                })
-            }),
-        },
-    );
+    flyout::show(rows, &presets, step, anchor);
     with_app(|a| a.show_quick());
     // A display missing or not answering gets another chance when the user looks for it.
     let recent = ENUMERATED_AT
@@ -442,7 +392,7 @@ fn select_input(row: usize, n: usize) {
 }
 
 fn open_settings() {
-    let (displays, ids, prefs) = with_app(|a| {
+    let (displays, ids) = with_app(|a| {
         let displays = (0..a.entries.len())
             .map(|i| {
                 let p = a.prefs(i);
@@ -457,34 +407,10 @@ fn open_settings() {
             })
             .collect();
         let ids: Vec<String> = a.entries.iter().map(|e| e.id.clone()).collect();
-        (
-            displays,
-            ids,
-            settings::Preferences {
-                linkable: a.linkable(),
-                linked: a.config.linked,
-                step: a.config.step,
-                invert_scroll: a.config.invert_scroll,
-                osd_position: a.config.osd_position,
-            },
-        )
+        (displays, ids)
     });
     settings::show(
         displays,
-        prefs,
-        |step| {
-            with_app(|a| {
-                a.config.step = step.clamp(1, 25);
-                a.config.save();
-            })
-        },
-        |position| {
-            with_app(|a| {
-                a.config.osd_position = position;
-                a.config.save();
-            })
-        },
-        set_linked,
         // By id: the displays may have been enumerated again since the window opened.
         move |i, d| {
             with_app(|a| {
@@ -641,12 +567,7 @@ fn set_all(to: impl Fn(i32) -> i32) {
                 a.set_manual(group, value.clamp(0, 100) as u32);
             }
         }
-        if let Some(model) = &a.rows {
-            for (r, group) in a.groups.iter().enumerate() {
-                model.set_row_data(r, a.row(group));
-            }
-        }
-        a.show_quick();
+        a.update_rows();
     });
     defer(show_osd);
 }
@@ -873,18 +794,8 @@ fn main() {
     platform::tray::show();
     APP.set(Some(App {
         entries,
-        unsent: HashMap::new(),
-        known: HashMap::new(),
         config,
-        linked_value: None,
-        rows: None,
-        groups: Vec::new(),
-        panel: None,
-        app_hold: None,
-        closed_at: None,
-        schedule: Default::default(),
-        idle: Default::default(),
-        pending: None,
+        ..Default::default()
     }));
     platform::listen();
     if let cli::Launch::Command(command) = launch {

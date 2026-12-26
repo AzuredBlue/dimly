@@ -9,10 +9,9 @@ use std::os::fd::AsRawFd;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
-use wayland_backend::client::ObjectId;
-use wayland_client::globals::{GlobalListContents, registry_queue_init};
+use wayland_client::backend::ObjectId;
+use wayland_client::globals::registry_queue_init;
 use wayland_client::protocol::wl_callback::WlCallback;
-use wayland_client::protocol::wl_registry::{self, WlRegistry};
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, delegate_noop};
 use wayland_protocols_plasma::plasma_window_management::client::org_kde_plasma_window::{
     self, OrgKdePlasmaWindow,
@@ -224,12 +223,7 @@ impl Dispatch<OrgKdePlasmaWindowManagement, ()> for Windows {
                 app: String::new(),
                 pid: 0,
                 state: 0,
-                area: Rect {
-                    left: 0,
-                    top: 0,
-                    right: 0,
-                    bottom: 0,
-                },
+                area: Rect::default(),
                 known: false,
             };
             windows.open.insert(proxy.id(), window);
@@ -283,16 +277,5 @@ impl Dispatch<OrgKdePlasmaWindow, ()> for Windows {
     }
 }
 
-impl Dispatch<WlRegistry, GlobalListContents> for Windows {
-    fn event(
-        _: &mut Self,
-        _: &WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
+ignore_registry!(Windows);
 delegate_noop!(Windows: ignore WlCallback);

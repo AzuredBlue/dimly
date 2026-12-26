@@ -308,8 +308,7 @@ impl App {
         if self.config.linked {
             return vec![(SharedString::new(), "*".into())];
         }
-        (0..self.entries.len())
-            .filter(|&i| !self.prefs(i).hidden)
+        self.shown()
             .map(|i| (self.name(i).into(), self.entries[i].id.clone()))
             .collect()
     }
@@ -403,23 +402,20 @@ impl App {
             time: self.free_time(slot, None),
             values: Vec::new(),
         };
-        let shown: Vec<usize> = (0..self.entries.len())
-            .filter(|&i| !self.prefs(i).hidden)
-            .collect();
+        let shown: Vec<usize> = self.shown().collect();
         let row = self.row(&shown);
         point.set("*", if row.ready { row.value as u32 } else { 50 });
         for i in shown {
             point.set(&self.entries[i].id, self.entries[i].value.unwrap_or(50));
         }
         self.config.schedule.push(point);
-        self.sort_schedule();
         self.config.save();
         self.schedule_changed();
     }
 
     fn set_time(&mut self, i: usize, slot: u32) {
         let time = if slot >= 48 {
-            if slot > 49 || self.config.schedule.iter().any(|p| p.time == slot * 30) {
+            if self.config.schedule.iter().any(|p| p.time == slot * 30) {
                 return self.schedule_changed();
             }
             slot * 30

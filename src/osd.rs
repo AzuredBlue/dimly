@@ -32,30 +32,25 @@ pub fn show(
     let names: Vec<&str> = rows.iter().map(|row| row.name.as_str()).collect();
     let names = SharedString::from(names.join("\n"));
     let rows = ModelRc::new(VecModel::from(rows));
-    let unused = OPEN.with_borrow(|open| {
-        let Some((ui, ..)) = open else {
-            return Some(set);
-        };
-        ui.on_set_brightness(move |i, v| set(i as usize, v as u32));
-        ui.set_step(step);
-        ui.set_rows(rows.clone());
-        ui.set_names(names.clone());
-        window::raise(ui.window());
-        None
+    let open = OPEN.with_borrow(|open| open.as_ref().map(|(ui, ..)| ui.clone_strong()));
+    let update = open.is_some();
+    let ui = open.unwrap_or_else(|| {
+        let ui = crate::ui::new_popup(Osd::new);
+        crate::ui::style(ui.global::<Style>());
+        ui
     });
-    let Some(set) = unused else {
-        keep();
-        #[cfg(feature = "trace")]
-        crate::trace::event("osd update");
-        return;
-    };
-    let ui = crate::ui::new_popup(Osd::new);
-    crate::ui::style(ui.global::<Style>());
     ui.set_rows(rows);
     ui.set_names(names);
     ui.set_step(step);
     ui.on_set_brightness(move |i, v| set(i as usize, v as u32));
-    let popup = Rc::new(Popup::slide(&ui, position(&ui, anchor, at), (0, 8)));
+    if update {
+        window::raise(ui.window());
+        keep();
+        #[cfg(feature = "trace")]
+        crate::trace::event("osd update");
+        return;
+    }
+    let popup = Rc::new(Popup::slide(&ui, position(&ui, anchor, at)));
     let p = popup.clone();
     let weak = ui.as_weak();
     let mut created = false;

@@ -1,5 +1,6 @@
 //! User preferences, stored as tab-separated lines in %APPDATA%\Dimly\settings.txt, or
 //! ~/.config/dimly/settings.txt on Linux.
+use crate::display::{percent, raw};
 use std::path::PathBuf;
 
 #[derive(Default)]
@@ -121,13 +122,13 @@ static DEFAULT_DISPLAY: DisplayPrefs = DisplayPrefs {
 impl DisplayPrefs {
     /// Monitor brightness for a slider value.
     pub fn monitor_value(&self, value: u32) -> u32 {
-        self.min + (value.min(100) * self.max.saturating_sub(self.min) + 50) / 100
+        self.min + raw(value, self.max.saturating_sub(self.min))
     }
 
     /// Slider value for a monitor brightness.
     pub fn slider_value(&self, value: u32) -> u32 {
-        let span = self.max.saturating_sub(self.min).max(1);
-        ((value.clamp(self.min, self.max) - self.min) * 100 + span / 2) / span
+        let span = self.max.saturating_sub(self.min);
+        percent(value.saturating_sub(self.min), span)
     }
 }
 
@@ -160,7 +161,7 @@ impl Config {
                 (Some("step"), Some(value), _) => {
                     config.step = value.parse().map_or(config.step, |v: u32| v.clamp(1, 25))
                 }
-                (Some("osd_position" | "osd_bottom_right"), Some(value), _) => {
+                (Some("osd_position"), Some(value), _) => {
                     config.osd_position = value.parse().map_or(0, |v: u32| v.min(2))
                 }
                 (Some("idle"), Some(on), Some(minutes)) => {

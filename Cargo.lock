@@ -804,7 +804,6 @@ dependencies = [
  "memmap2",
  "slint",
  "slint-build",
- "wayland-backend",
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-plasma",

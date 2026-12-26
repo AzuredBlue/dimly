@@ -87,16 +87,14 @@ impl Monitor {
     }
 
     pub fn controls(&mut self) -> Result<Controls> {
-        let known = &mut self.inputs;
-        let mut max = self.control_max;
-        let controls = open(&self.place, |library, handle| {
-            let inputs = known.get_or_insert_with(|| {
+        open(&self.place, |library, handle| {
+            let inputs = self.inputs.get_or_insert_with(|| {
                 let capabilities = library.capabilities(handle);
                 capabilities.map_or_else(Vec::new, |c| inputs(&c))
             });
             let mut level = |code, slot: usize| {
                 let (current, most) = library.read(handle, code).ok().filter(|r| r.1 > 0)?;
-                max[slot] = most;
+                self.control_max[slot] = most;
                 Some(percent(current, most))
             };
             Ok(Controls {
@@ -105,9 +103,7 @@ impl Monitor {
                 input: library.read(handle, VCP_INPUT).ok().map(|r| r.0 & 0xff),
                 inputs: inputs.clone(),
             })
-        });
-        self.control_max = max;
-        controls
+        })
     }
 
     pub fn set_control(&self, code: u8, value: u32) -> Result<()> {

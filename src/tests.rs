@@ -9,11 +9,11 @@ use std::sync::{Arc, Mutex};
 pub struct Monitor(Arc<Mutex<u32>>);
 
 impl Monitor {
-    fn new(level: u32) -> Self {
+    pub fn new(level: u32) -> Self {
         Self(Arc::new(Mutex::new(level)))
     }
 
-    fn display(&self, id: &str) -> Display {
+    pub fn display(&self, id: &str) -> Display {
         Display {
             id: id.into(),
             name: id.into(),
@@ -63,21 +63,11 @@ pub fn start(monitors: &[&Monitor]) {
     COMPLETE.set(Some(true));
     APP.set(Some(App {
         entries,
-        unsent: HashMap::new(),
-        known: HashMap::new(),
         config: Config {
             idle_level: 20,
             ..Default::default()
         },
-        linked_value: None,
-        rows: None,
-        groups: Vec::new(),
-        panel: None,
-        app_hold: None,
-        closed_at: None,
-        schedule: Default::default(),
-        idle: Default::default(),
-        pending: None,
+        ..Default::default()
     }));
 }
 
