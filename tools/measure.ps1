@@ -56,6 +56,9 @@ function Measure-Idle([IntPtr]$h, [string]$label) {
         [Hidden]::PrivateMB($h), [Hidden]::WorkingSetMB($h), [Hidden]::Threads($h)
 }
 
+# The trace's "open <ms> ..." lines, one per opening; it has other lines too.
+function Get-Opens { Get-Content $trace -ErrorAction SilentlyContinue | Where-Object { $_ -like 'open *' } }
+
 function Invoke-Run([int]$n, [scriptblock]$body) {
     Remove-Item $trace -ErrorAction SilentlyContinue
     $env:DIMLY_CYCLES = "$n"
@@ -74,17 +77,17 @@ if ($Snapshot) { $bmp = Join-Path $env:TEMP 'dimly-snapshot.bmp'; $env:DIMLY_SNA
 Invoke-Run $Cycles {
     param($h)
     $deadline = (Get-Date).AddSeconds(5 + 2 * $Cycles)
-    while (-not (Test-Path $trace) -or @(Get-Content $trace).Count -lt $Cycles) {
+    while (@(Get-Opens).Count -lt $Cycles) {
         if ((Get-Date) -gt $deadline) { throw "flyout cycles did not finish; trace: $(Get-Content $trace -ErrorAction SilentlyContinue)" }
         Start-Sleep -Milliseconds 200
     }
     Start-Sleep -Seconds 2
     Measure-Idle $h "after $Cycles opens:"
-    $ms = @(Get-Content $trace | ForEach-Object { [double]($_ -split ' ')[1] })
+    $ms = @(Get-Opens | ForEach-Object { [double]($_ -split ' ')[1] })
     $warm = @($ms | Select-Object -Skip 1 | Sort-Object)
     if ($warm.Count -eq 0) { $warm = @($ms[0]) }
     'open latency     first {0:N1} ms, warm median {1:N1} ms, warm max {2:N1} ms' -f $ms[0], $warm[[int]($warm.Count / 2)], $warm[-1]
-    Get-Content $trace | Select-Object -First 1
+    Get-Opens | Select-Object -First 1
 }
 
 if ($bmp -and (Test-Path $bmp)) {
