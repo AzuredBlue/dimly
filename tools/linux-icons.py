@@ -23,7 +23,6 @@ ICONS = {
     0xE73E: "check",
     0xE74D: "delete",
     0xE765: "keyboard",
-    0xE790: "palette",
     0xE7E8: "power_settings_new",
     0xE7F4: "desktop_windows",
     0xE823: "schedule",
