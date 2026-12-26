@@ -831,6 +831,19 @@ fn defer(f: impl FnOnce() + Send + 'static) {
     let _ = slint::invoke_from_event_loop(f);
 }
 
+/// Before the process ends: `App::release`, giving the displays a moment to change.
+fn release() {
+    with_app(|a| {
+        if a.release() {
+            let until = Instant::now() + Duration::from_secs(1);
+            while Instant::now() < until && a.entries.iter().any(|e| e.worker.busy_for().is_some())
+            {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+    });
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let launch = cli::parse(&args);
@@ -925,15 +938,7 @@ fn main() {
     ui::trim_soon();
     // Fails on Linux when the compositor goes away, as at logout.
     let _ = slint::run_event_loop_until_quit();
-    with_app(|a| {
-        if a.release() {
-            let until = Instant::now() + Duration::from_secs(1);
-            while Instant::now() < until && a.entries.iter().any(|e| e.worker.busy_for().is_some())
-            {
-                std::thread::sleep(Duration::from_millis(10));
-            }
-        }
-    });
+    release();
     hotkeys::unregister();
     platform::hotkeys::take_brightness_keys(false);
     platform::tray::remove();

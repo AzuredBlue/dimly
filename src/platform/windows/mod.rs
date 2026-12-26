@@ -398,6 +398,8 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
             crate::trace::event(&format!("display change {msg:#x}"));
             crate::display_changed();
         }
+        // Signing out or shutting down: Windows can end the process once this returns.
+        WM_ENDSESSION if wp.0 != 0 => crate::release(),
         // Deferred: it can arrive while the app is borrowed.
         WM_TIMECHANGE => defer(|| with_app(App::reschedule)),
         WM_DWMCOLORIZATIONCOLORCHANGED => defer(restyle),
