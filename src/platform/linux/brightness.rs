@@ -66,6 +66,15 @@ pub fn watch() {
             crate::display_changed();
         });
     }
+    // Once restarted, it may have other displays under the same names, without signals for them.
+    bus::listen(bus::owner_changed(SERVICE), |message| {
+        let change = bus::read::<(String, String, String)>(&message);
+        if change.is_ok_and(|(_, _, owner)| !owner.is_empty()) {
+            #[cfg(feature = "trace")]
+            crate::trace::event("power manager started");
+            crate::display_changed();
+        }
+    });
     let Ok(session) = bus::session() else { return };
     let own = session.unique_name().map(|name| name.to_string());
     let rule = bus::signal((SERVICE, PATH, SERVICE), "BrightnessChanged");

@@ -66,6 +66,18 @@ pub fn signal<'a>(from: Object<'a>, member: &'a str) -> MatchRule<'a> {
     build().expect("valid names").build()
 }
 
+/// The signal that a service started or ended: its name, and its old and new owner, empty for none.
+pub fn owner_changed(service: &str) -> MatchRule<'_> {
+    let build = || {
+        MatchRule::builder()
+            .msg_type(Type::Signal)
+            .sender("org.freedesktop.DBus")?
+            .member("NameOwnerChanged")?
+            .arg(0, service)
+    };
+    build().expect("valid names").build()
+}
+
 /// Runs `f` on the event loop for each message that matches.
 pub fn listen(rule: MatchRule<'static>, f: impl Fn(Message) + 'static) {
     listen_on(session(), rule, f);
