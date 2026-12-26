@@ -203,10 +203,12 @@ component WheelArea inherits TouchArea {
     property <length> rest;
     scroll-event(event) => {
         // Slint counts 60px a notch.
-        root.rest += event.delta-y;
+        // As in `notches`, a movement of a notch or more leaves no rest.
+        let whole = abs(event.delta-y) >= 60px;
+        root.rest = whole ? event.delta-y : root.rest + event.delta-y;
         let notches = root.rest > 0 ? floor(root.rest / 60px) : ceil(root.rest / 60px);
         if notches != 0 {
-            root.rest -= notches * 60px;
+            root.rest = whole ? 0px : root.rest - notches * 60px;
             root.turned(notches);
         }
         accept

@@ -518,10 +518,15 @@ fn on_brightness(key: usize, monitor: Option<u32>) {
 }
 
 /// The whole notches in a wheel's movement by `delta`, where touchpads and smooth wheels send less than
-/// one at a time; the rest stays in `rest`.
+/// one at a time; the rest stays in `rest`. Movements of a notch or more leave none: a system's scroll
+/// speed can make each notch 1.5, which would otherwise step by one and two in turn.
 fn notches(rest: &mut i32, delta: i32) -> i32 {
     /// A notch on Windows and in Plasma.
     const NOTCH: i32 = 120;
+    if delta.abs() >= NOTCH {
+        *rest = 0;
+        return delta / NOTCH;
+    }
     *rest += delta;
     let notches = *rest / NOTCH;
     *rest %= NOTCH;

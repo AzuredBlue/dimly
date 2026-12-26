@@ -198,5 +198,13 @@ fn a_hidden_display_does_not_take_the_level_of_an_app() {
 fn small_wheel_movements_add_up_to_notches() {
     let mut rest = 0;
     let steps = [40, 40, 40, -30, -90, 250].map(|delta| notches(&mut rest, delta));
-    assert_eq!((steps, rest), ([0, 0, 1, 0, -1, 2], 10));
+    assert_eq!((steps, rest), ([0, 0, 1, 0, -1, 2], 0));
+}
+
+#[test]
+fn a_faster_wheel_moves_evenly() {
+    // Plasma's scroll speed makes each notch larger, here 1.5 times.
+    let mut rest = 0;
+    let steps = [180, 180, 180, -180, -180].map(|delta| notches(&mut rest, delta));
+    assert_eq!(steps, [1, 1, 1, -1, -1]);
 }
