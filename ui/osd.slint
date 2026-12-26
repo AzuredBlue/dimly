@@ -4,7 +4,7 @@ import { LevelSlider } from "controls.slint";
 
 export component Osd inherits Window {
     default-font-family: "Google Sans Flex";
-    /// The name is empty for the only display.
+    /// The name is empty for the only row.
     in property <[Row]> rows;
     /// The names, one per line.
     in property <string> names <=> measure.text;

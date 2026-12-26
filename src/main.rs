@@ -583,10 +583,8 @@ fn show_osd() {
             .iter()
             .map(|g| {
                 let mut row = a.row(g);
-                if g.len() > 1 {
-                    row.name = "All".into();
-                } else if groups.len() == 1 {
-                    // There is no other display to tell it from.
+                if groups.len() == 1 {
+                    // There is no other row to tell it from.
                     row.name = Default::default();
                 }
                 (row, a.ids(g))
