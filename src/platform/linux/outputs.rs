@@ -1,7 +1,6 @@
 //! The outputs KWin shows, and the monitors connected to them.
 use crate::platform::Rect;
-use std::cell::OnceCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use wayland_client::globals::registry_queue_init;
 use wayland_client::protocol::wl_output::{self, WlOutput};
 use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop};
@@ -20,7 +19,8 @@ pub struct Output {
     /// The longer side of its picture, in physical pixels.
     pixels: i32,
     // Only read during discovery. A new enumeration takes a fresh snapshot.
-    edid: OnceCell<Option<Vec<u8>>>,
+    folder: Option<PathBuf>,
+    edid: Option<Vec<u8>>,
 }
 
 impl Output {
@@ -47,31 +47,50 @@ impl Output {
             .any(|kind| self.name.starts_with(kind))
     }
 
-    /// The kernel's folder about its connector.
-    fn folder(&self) -> Option<PathBuf> {
-        let connectors = std::fs::read_dir("/sys/class/drm").ok()?;
-        connectors.flatten().map(|c| c.path()).find(|connector| {
-            // The connector's name follows the graphics card's, as in card1-DP-1.
-            let file_name = connector.file_name().and_then(|n| n.to_str());
-            file_name.and_then(|n| n.split_once('-')).map(|n| n.1) == Some(&self.name)
-        })
-    }
-
     /// The EDID of the monitor connected to it.
     pub fn edid(&self) -> Option<&[u8]> {
-        self.edid
-            .get_or_init(|| std::fs::read(self.folder()?.join("edid")).ok())
-            .as_deref()
+        self.edid.as_deref()
     }
 
     /// The number of the I2C bus to the monitor, if the graphics driver tells.
     pub fn bus(&self) -> Option<i32> {
-        let bus = self.folder()?.join("ddc").read_link().ok()?;
+        let bus = self.folder.as_ref()?.join("ddc").read_link().ok()?;
         bus.file_name()?
             .to_str()?
             .strip_prefix("i2c-")?
             .parse()
             .ok()
+    }
+}
+
+/// Only discovery needs kernel metadata. Popup placement just uses `outputs`.
+pub fn monitor_outputs() -> Vec<Output> {
+    let mut list = outputs();
+    read_connectors(&mut list, Path::new("/sys/class/drm"));
+    list
+}
+
+fn read_connectors(list: &mut [Output], drm: &Path) {
+    if list.is_empty() {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(drm) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        // The connector follows the graphics card's name, as in card1-DP-1.
+        let file = entry.file_name();
+        let Some((_, name)) = file.to_str().and_then(|n| n.split_once('-')) else {
+            continue;
+        };
+        if let Some(output) = list
+            .iter_mut()
+            .find(|o| o.name == name && o.folder.is_none())
+        {
+            let folder = entry.path();
+            output.edid = std::fs::read(folder.join("edid")).ok();
+            output.folder = Some(folder);
+        }
     }
 }
 
@@ -240,6 +259,37 @@ mod tests {
             bytes[at + 5..][..text.len()].copy_from_slice(text.as_bytes());
         }
         bytes
+    }
+
+    #[test]
+    fn connector_snapshot_pairs_edid_and_bus_and_refreshes_after_hotplug() {
+        let drm = std::env::temp_dir().join(format!("dimly-drm-{}", std::process::id()));
+        std::fs::create_dir(&drm).unwrap();
+        let dir = drm.join("card1-DP-1");
+        std::fs::create_dir(&dir).unwrap();
+        std::os::unix::fs::symlink("../i2c-7", dir.join("ddc")).unwrap();
+        let snapshot = || {
+            let mut list = [
+                Output {
+                    name: "DP-1".into(),
+                    ..Default::default()
+                },
+                Output {
+                    name: "DP-10".into(),
+                    ..Default::default()
+                },
+            ];
+            read_connectors(&mut list, &drm);
+            list
+        };
+        std::fs::write(dir.join("edid"), [1]).unwrap();
+        let [first, other] = snapshot();
+        assert_eq!(first.bus(), Some(7));
+        assert_eq!(other.bus(), None);
+        std::fs::write(dir.join("edid"), [2]).unwrap();
+        assert_eq!(first.edid(), Some([1].as_slice()));
+        assert_eq!(snapshot()[0].edid(), Some([2].as_slice()));
+        std::fs::remove_dir_all(drm).unwrap();
     }
 
     #[test]

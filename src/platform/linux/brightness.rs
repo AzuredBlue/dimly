@@ -1,6 +1,6 @@
 //! Brightness goes through Plasma's power manager, for external monitors too, so that Plasma's own
 //! slider and Dimly's agree.
-use super::outputs::{Edid, Output, outputs};
+use super::outputs::{Edid, Output, monitor_outputs};
 use super::{bus, ddc};
 use crate::display::{Brightness, Controls, Display, Result, percent, raw};
 use crate::with_app;
@@ -159,10 +159,14 @@ pub fn enumerate() -> (Vec<Display>, bool) {
     if screens.is_empty() {
         return (Vec::new(), false);
     }
-    let outputs = outputs();
+    let outputs = monitor_outputs();
     let monitors: Vec<Monitor> = outputs.iter().map(Monitor::new).collect();
-    let labels: Vec<(String, bool)> = screens.iter().map(|s| s.1.clone()).collect();
-    let found = assign(&labels, &monitors);
+    let found = assign(
+        screens
+            .iter()
+            .map(|(_, (label, internal))| (label.as_str(), *internal)),
+        &monitors,
+    );
     let displays = screens
         .into_iter()
         .zip(found)
@@ -222,14 +226,16 @@ impl Monitor {
 /// The monitor of each display, which the power manager only gives a label, with the product's name
 /// for external monitors, and whether it is built in. Both lists are in the user's order, which
 /// tells identical monitors apart.
-fn assign<'a>(displays: &[(String, bool)], monitors: &'a [Monitor]) -> Vec<Option<&'a Monitor>> {
+fn assign<'a, 'b>(
+    displays: impl Iterator<Item = (&'b str, bool)>,
+    monitors: &'a [Monitor],
+) -> Vec<Option<&'a Monitor>> {
     let mut free: Vec<&Monitor> = monitors.iter().collect();
     let mut found: Vec<Option<&Monitor>> = displays
-        .iter()
         .map(|(label, internal)| {
             let fits = |m: &Monitor| {
-                m.internal == *internal
-                    && (*internal || !m.name.is_empty() && label.contains(&m.name))
+                m.internal == internal
+                    && (internal || !m.name.is_empty() && label.contains(&m.name))
             };
             // The first with the longest name, as P2419H is also in P2419HC.
             let fitting = (0..free.len()).filter(|&i| fits(free[i]));
@@ -238,10 +244,8 @@ fn assign<'a>(displays: &[(String, bool)], monitors: &'a [Monitor]) -> Vec<Optio
         })
         .collect();
     // Monitors without a name, if there is no doubt about which ones are left.
-    let left = displays.iter().zip(&mut found).filter(|(_, m)| m.is_none());
-    let left: Vec<_> = left.map(|(_, m)| m).collect();
-    if left.len() == free.len() {
-        for (display, monitor) in left.into_iter().zip(free) {
+    if found.iter().filter(|m| m.is_none()).count() == free.len() {
+        for (display, monitor) in found.iter_mut().filter(|m| m.is_none()).zip(free) {
             *display = Some(monitor);
         }
     }
@@ -263,8 +267,7 @@ mod tests {
     }
 
     fn ids(displays: &[(&str, bool)], monitors: &[Monitor]) -> Vec<String> {
-        let displays: Vec<_> = displays.iter().map(|d| (d.0.to_owned(), d.1)).collect();
-        assign(&displays, monitors)
+        assign(displays.iter().copied(), monitors)
             .into_iter()
             .map(|m| m.map_or_else(String::new, |m| m.id(monitors)))
             .collect()
