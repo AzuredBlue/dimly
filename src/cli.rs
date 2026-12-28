@@ -192,13 +192,12 @@ impl App {
             {
                 continue;
             }
-            let row = self.row(&group);
-            if !row.ready {
+            let Some(current) = self.ready_value(&group) else {
                 waiting = true;
                 continue;
-            }
+            };
             let value = if command.relative {
-                row.value + command.value
+                current as i32 + command.value
             } else {
                 command.value
             };

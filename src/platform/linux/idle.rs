@@ -50,7 +50,8 @@ impl Notifier {
     }
 
     fn wait(&self, delay: u32, generation: u64) {
-        self.stop();
+        // Send the old notifications’ destruction with their replacements.
+        self.clear();
         let wait = |dims| Wait { generation, dims };
         let mut waiting = self.waiting.borrow_mut();
         waiting.push(self.notifier.get_idle_notification(
@@ -72,8 +73,14 @@ impl Notifier {
         let _ = self.connection.flush();
     }
 
+    fn clear(&self) {
+        for notification in self.waiting.borrow_mut().drain(..) {
+            notification.destroy();
+        }
+    }
+
     fn stop(&self) {
-        self.waiting.take().iter().for_each(|w| w.destroy());
+        self.clear();
         let _ = self.connection.flush();
     }
 }

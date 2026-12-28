@@ -144,9 +144,12 @@ impl App {
         group.iter().map(|&i| self.entries[i].id.clone()).collect()
     }
 
-    fn row(&self, group: &[usize]) -> Row {
-        let dead = |i: usize| self.entries[i].failed && gave_up();
-        let value = match group {
+    fn dead(&self, i: usize) -> bool {
+        self.entries[i].failed && gave_up()
+    }
+
+    fn group_value(&self, group: &[usize]) -> Option<u32> {
+        match group {
             [i] => self.held(*i).or(self.entries[*i].value),
             // Held together, they change from the level they are held at.
             [i, ..] if group.iter().all(|&i| self.held(i).is_some()) => {
@@ -158,7 +161,20 @@ impl App {
                     Some(shift(v, -self.prefs(i).offset))
                 })
             }),
-        };
+        }
+    }
+
+    fn ready(&self, group: &[usize]) -> bool {
+        group.iter().any(|&i| !self.hung(i) && !self.dead(i))
+    }
+
+    /// Commands and wheel steps need no UI strings or font discovery.
+    fn ready_value(&self, group: &[usize]) -> Option<u32> {
+        self.group_value(group).filter(|_| self.ready(group))
+    }
+
+    fn row(&self, group: &[usize]) -> Row {
+        let value = self.group_value(group);
         let name = match group {
             [i] => self.name(*i),
             _ => "All displays",
@@ -167,8 +183,8 @@ impl App {
         Row {
             name: name.into(),
             value: value.unwrap_or(0) as i32,
-            ready: value.is_some() && group.iter().any(|&i| !self.hung(i) && !dead(i)),
-            failed: group.iter().all(|&i| dead(i)),
+            ready: value.is_some() && self.ready(group),
+            failed: group.iter().all(|&i| self.dead(i)),
             controls: group.iter().any(|&i| self.entries[i].controls),
         }
     }
@@ -572,18 +588,28 @@ fn adjust_all(delta: i32) {
 
 /// Sets every shown row to `to` of its value, clamped to 0-100.
 fn set_all(to: impl Fn(i32) -> i32) {
-    with_app(|a| {
-        let groups = a.groups();
-        for group in &groups {
-            let row = a.row(group);
-            if row.ready {
-                let value = to(row.value);
-                a.set_manual(group, value.clamp(0, 100) as u32);
+    with_app(|a| a.adjust_rows(to));
+    // Several wheel events can arrive before the first overlay update runs.
+    thread_local!(static QUEUED: Cell<bool> = const { Cell::new(false) });
+    if !QUEUED.replace(true) {
+        defer(|| {
+            QUEUED.set(false);
+            show_osd();
+        });
+    }
+}
+
+impl App {
+    fn adjust_rows(&mut self, to: impl Fn(i32) -> i32) {
+        let mut at = None;
+        for group in self.groups() {
+            if let Some(value) = self.ready_value(&group) {
+                let time = *at.get_or_insert_with(|| self.begin_manual());
+                self.set_manual_at(&group, to(value as i32).clamp(0, 100) as u32, time);
             }
         }
-        a.update_rows();
-    });
-    defer(show_osd);
+        self.update_rows();
+    }
 }
 
 /// Shows every row's brightness, unless the flyout already does.
@@ -612,7 +638,11 @@ fn show_osd() {
         osd::show(rows, anchor, position, step, move |row, value| {
             with_app(|a| {
                 // By id: the displays can change while the overlay is open.
-                if let Some(group) = a.groups().into_iter().find(|g| a.ids(g) == ids[row]) {
+                if let Some(group) = a
+                    .groups()
+                    .into_iter()
+                    .find(|g| g.iter().map(|&i| &a.entries[i].id).eq(&ids[row]))
+                {
                     a.set_manual(&group, value);
                 }
             })

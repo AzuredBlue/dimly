@@ -208,3 +208,18 @@ fn a_faster_wheel_moves_evenly() {
     let steps = [180, 180, 180, -180, -180].map(|delta| notches(&mut rest, delta));
     assert_eq!(steps, [1, 1, 1, -1, -1]);
 }
+
+#[test]
+fn one_wheel_step_resets_idle_once_for_all_ready_rows() {
+    let (a, b) = (Monitor::new(40), Monitor::new(60));
+    start(&[&a, &b]);
+    with_app(|app| {
+        app.config.linked = false;
+        let generation = app.idle.generation;
+        app.adjust_rows(|v| v + 3);
+        assert_eq!(app.idle.generation, generation + 1);
+        assert_eq!(app.entries[0].held_at, app.entries[1].held_at);
+    });
+    a.reaches(43);
+    b.reaches(63);
+}

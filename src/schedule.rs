@@ -52,9 +52,18 @@ struct Occurrence {
 impl App {
     /// Sets a flyout row for the user, whom the schedule then leaves alone until its next window.
     pub fn set_manual(&mut self, group: &[usize], value: u32) {
+        let at = self.begin_manual();
+        self.set_manual_at(group, value, at);
+    }
+
+    /// One gesture can affect several independent rows. Re-arm idle detection once.
+    pub fn begin_manual(&mut self) -> i64 {
         self.reset_idle();
         self.end_app_hold();
-        let now = now();
+        now()
+    }
+
+    pub fn set_manual_at(&mut self, group: &[usize], value: u32, now: i64) {
         for &i in group {
             self.entries[i].held_at = Some(now);
         }
@@ -403,8 +412,7 @@ impl App {
             values: Vec::new(),
         };
         let shown: Vec<usize> = self.shown().collect();
-        let row = self.row(&shown);
-        point.set("*", if row.ready { row.value as u32 } else { 50 });
+        point.set("*", self.ready_value(&shown).unwrap_or(50));
         for i in shown {
             point.set(&self.entries[i].id, self.entries[i].value.unwrap_or(50));
         }
