@@ -22,15 +22,9 @@ thread_local! {
     static PRESSED: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Shows the rows near the bottom of the screen for a moment, without taking focus. `anchor` selects
-/// the monitor, and `set` gets the row and value of a slider the user moves by `step` or drags.
-pub fn show(
-    rows: Vec<Row>,
-    anchor: Option<Rect>,
-    at: u32,
-    step: i32,
-    set: impl Fn(usize, u32) + 'static,
-) {
+/// Shows the rows near the bottom of the screen for a moment, without taking focus.
+/// `set` gets the row and value of a slider the user moves by `step` or drags.
+pub fn show(rows: Vec<Row>, at: u32, step: i32, set: impl Fn(usize, u32) + 'static) {
     let open = OPEN.with_borrow(|open| open.as_ref().map(|(ui, ..)| ui.clone_strong()));
     let update = open.is_some();
     let ui = open.unwrap_or_else(|| {
@@ -48,7 +42,9 @@ pub fn show(
             .all(|(old, new)| old.name == new.name)
     {
         for (i, row) in rows.into_iter().enumerate() {
-            model.set_row_data(i, row);
+            if model.row_data(i).as_ref() != Some(&row) {
+                model.set_row_data(i, row);
+            }
         }
     } else {
         let names: Vec<&str> = rows.iter().map(|row| row.name.as_str()).collect();
@@ -64,6 +60,7 @@ pub fn show(
         crate::trace::event("osd update");
         return;
     }
+    let anchor = crate::platform::tray::anchor();
     let popup = Rc::new(Popup::slide(&ui, position(&ui, anchor, at)));
     let p = popup.clone();
     let weak = ui.as_weak();

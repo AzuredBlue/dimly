@@ -90,7 +90,8 @@ pub fn watch() {
     }
     // Once restarted, it may have other displays under the same names, without signals for them.
     bus::listen(bus::owner_changed(SERVICE), |message| {
-        let change = bus::read::<(String, String, String)>(&message);
+        let body = message.body();
+        let change = body.deserialize::<(&str, &str, &str)>();
         if change.is_ok_and(|(_, _, owner)| !owner.is_empty()) {
             #[cfg(feature = "trace")]
             crate::trace::event("power manager started");
@@ -101,9 +102,10 @@ pub fn watch() {
     let own = session.unique_name().map(|name| name.to_string());
     let rule = bus::signal((SERVICE, PATH, SERVICE), "BrightnessChanged");
     bus::listen(rule, move |message| {
-        let change = bus::read::<(String, i32, String, String)>(&message);
+        let body = message.body();
+        let change = body.deserialize::<(&str, i32, &str, &str)>();
         if let Ok((name, _, source, _)) = change
-            && Some(source) != own
+            && Some(source) != own.as_deref()
         {
             with_app(|a| {
                 // Keep reads ordered with pending writes. An unknown name or ending a

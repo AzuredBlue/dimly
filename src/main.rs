@@ -621,21 +621,27 @@ fn show_osd() {
         let groups = a.groups();
         let (rows, ids): (Vec<Row>, Vec<Vec<String>>) = groups
             .iter()
-            .map(|g| {
-                let mut row = a.row(g);
-                if groups.len() == 1 {
-                    // There is no other row to tell it from.
-                    row.name = Default::default();
+            .filter_map(|g| {
+                // The overlay only draws names and levels. A lone slider needs
+                // no label, so even a non-Latin name needs no fallback fonts.
+                let value = a.ready_value(g)?;
+                let mut row = Row {
+                    value: value as i32,
+                    ready: true,
+                    ..Default::default()
+                };
+                if groups.len() > 1 {
+                    let name = a.name(g[0]);
+                    platform::fonts::load_for(name);
+                    row.name = name.into();
                 }
-                (row, a.ids(g))
+                Some((row, a.ids(g)))
             })
-            .filter(|(r, _)| r.ready)
             .unzip();
         (rows, ids, a.config.osd_position, a.config.wheel_step())
     });
     if !rows.is_empty() {
-        let anchor = platform::tray::anchor();
-        osd::show(rows, anchor, position, step, move |row, value| {
+        osd::show(rows, position, step, move |row, value| {
             with_app(|a| {
                 // By id: the displays can change while the overlay is open.
                 if let Some(group) = a
