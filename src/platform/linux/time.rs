@@ -48,16 +48,20 @@ pub fn watch(changed: fn()) {
 fn next_change(now: i64) -> i64 {
     let current = offset(now);
     let minutes = (1..=24 * 60).map(|m| (now.div_euclid(60) + m) * 60);
-    let mut changes = minutes.filter(|&t| offset(t) != current);
+    let mut changes = minutes.filter(|&t| local_offset(t) != current);
     changes.next().unwrap_or(now + 24 * 60 * 60)
 }
 
 /// How far local time is ahead of UTC at a time, all in seconds.
 fn offset(utc: i64) -> Option<i64> {
+    // Refresh once per conversion or scan, not once per minute of the scan.
+    unsafe { tzset() };
+    local_offset(utc)
+}
+
+fn local_offset(utc: i64) -> Option<i64> {
     // SAFETY: a zeroed tm is valid, and localtime_r fills it.
     unsafe {
-        // localtime_r alone would keep using the time zone it first saw.
-        tzset();
         let mut local: libc::tm = std::mem::zeroed();
         (!libc::localtime_r(&utc, &mut local).is_null()).then_some(local.tm_gmtoff)
     }

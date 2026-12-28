@@ -38,7 +38,7 @@ impl Worker {
                 let set = match job {
                     Job::Brightness(set) => set,
                     Job::SetControl(code, value) => {
-                        let _ = retry(|| backend.set_control(code, value));
+                        let _ = retry(&s, Some(code), || backend.set_control(code, value));
                         continue;
                     }
                     Job::Controls => {
@@ -49,8 +49,8 @@ impl Worker {
                     }
                 };
                 let result = match set {
-                    Some(v) => retry(|| backend.set(v)).map(|_| v),
-                    None => retry(|| backend.get()),
+                    Some(v) => retry(&s, None, || backend.set(v)).map(|_| v),
+                    None => retry(&s, None, || backend.get()),
                 };
                 let mut p = s.0.lock().unwrap();
                 p.busy_since = (p.set.is_some() || p.refresh).then(Instant::now);
@@ -149,14 +149,64 @@ fn next(s: &Shared) -> Option<Job> {
     Some(Job::Controls)
 }
 
-fn retry<T>(mut f: impl FnMut() -> Result<T>) -> Result<T> {
+fn retry<T>(s: &Shared, control: Option<u8>, mut f: impl FnMut() -> Result<T>) -> Result<T> {
     let mut result = f();
     for _ in 1..ATTEMPTS {
         if result.is_ok() {
             break;
         }
-        std::thread::sleep(RETRY_DELAY);
+        // A slow or sleeping display should not hold up the latest slider value
+        // for two more attempts at a request that no longer matters.
+        let (lock, wake) = &**s;
+        let (pending, wait) = wake
+            .wait_timeout_while(lock.lock().unwrap(), RETRY_DELAY, |p| {
+                !p.quit
+                    && match control {
+                        Some(code) => !p.set_controls.iter().any(|c| c.0 == code),
+                        None => p.set.is_none(),
+                    }
+            })
+            .unwrap();
+        if !wait.timed_out() {
+            break;
+        }
+        drop(pending);
         result = f();
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_brightness_supersedes_a_failed_call() {
+        let s = Shared::default();
+        let mut calls = 0;
+        let result: Result<()> = retry(&s, None, || {
+            calls += 1;
+            s.0.lock().unwrap().set = Some(75);
+            Err("monitor asleep".into())
+        });
+        assert!(result.is_err());
+        assert_eq!(calls, 1);
+        assert!(matches!(next(&s), Some(Job::Brightness(Some(75)))));
+    }
+
+    #[test]
+    fn unrelated_control_does_not_cancel_retry() {
+        let s = Shared::default();
+        let mut calls = 0;
+        retry(&s, Some(1), || {
+            calls += 1;
+            if calls == 1 {
+                s.0.lock().unwrap().set_controls.push((2, 10));
+                return Err("try again".into());
+            }
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(calls, 2);
+    }
 }

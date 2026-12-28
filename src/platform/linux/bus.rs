@@ -83,12 +83,7 @@ pub fn listen(rule: MatchRule<'static>, f: impl Fn(Message) + 'static) {
     listen_on(session(), rule, f);
 }
 
-/// The same for the services that all users share.
-pub fn listen_system(rule: MatchRule<'static>, f: impl Fn(Message) + 'static) {
-    listen_on(Connection::system(), rule, f);
-}
-
-fn listen_on(bus: Result<Connection>, rule: MatchRule<'static>, f: impl Fn(Message) + 'static) {
+pub fn listen_on(bus: Result<Connection>, rule: MatchRule<'static>, f: impl Fn(Message) + 'static) {
     let Ok(bus) = bus else { return };
     let _ = slint::spawn_local(async move {
         let Ok(mut messages) = MessageStream::for_match_rule(rule, bus.inner(), None).await else {

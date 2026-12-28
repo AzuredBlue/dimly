@@ -66,6 +66,8 @@ struct Entry {
     controls: bool,
     /// The monitor it shows, as in `Display`.
     monitor: String,
+    #[cfg(target_os = "linux")]
+    signal_name: String,
     worker: Worker,
 }
 
@@ -174,7 +176,10 @@ impl App {
     fn update_rows(&self) {
         if let Some(model) = &self.rows {
             for (r, group) in self.groups.iter().enumerate() {
-                model.set_row_data(r, self.row(group));
+                let row = self.row(group);
+                if model.row_data(r).as_ref() != Some(&row) {
+                    model.set_row_data(r, row);
+                }
             }
             self.show_quick();
             #[cfg(feature = "trace")]
@@ -218,7 +223,11 @@ impl App {
         let monitor = self.output(i, value);
         let e = &mut self.entries[i];
         e.value = Some(value);
-        self.unsent.insert(e.id.clone(), value);
+        if let Some(pending) = self.unsent.get_mut(&e.id) {
+            *pending = value;
+        } else {
+            self.unsent.insert(e.id.clone(), value);
+        }
         e.worker.set(monitor);
         self.watch_hung();
     }
@@ -643,6 +652,8 @@ fn entries(
                 monitor: d.monitor,
                 id: d.id,
                 detected: d.name,
+                #[cfg(target_os = "linux")]
+                signal_name: d.backend.signal_name().into(),
                 worker: Worker::spawn(key, d.backend),
             }
         })

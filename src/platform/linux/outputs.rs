@@ -1,5 +1,6 @@
 //! The outputs KWin shows, and the monitors connected to them.
 use crate::platform::Rect;
+use std::cell::OnceCell;
 use std::path::PathBuf;
 use wayland_client::globals::registry_queue_init;
 use wayland_client::protocol::wl_output::{self, WlOutput};
@@ -18,6 +19,8 @@ pub struct Output {
     pub area: Rect,
     /// The longer side of its picture, in physical pixels.
     pixels: i32,
+    // Only read during discovery. A new enumeration takes a fresh snapshot.
+    edid: OnceCell<Option<Vec<u8>>>,
 }
 
 impl Output {
@@ -55,8 +58,10 @@ impl Output {
     }
 
     /// The EDID of the monitor connected to it.
-    pub fn edid(&self) -> Option<Vec<u8>> {
-        std::fs::read(self.folder()?.join("edid")).ok()
+    pub fn edid(&self) -> Option<&[u8]> {
+        self.edid
+            .get_or_init(|| std::fs::read(self.folder()?.join("edid")).ok())
+            .as_deref()
     }
 
     /// The number of the I2C bus to the monitor, if the graphics driver tells.

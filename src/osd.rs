@@ -2,7 +2,9 @@ use crate::platform::Rect;
 use crate::platform::window::{self, Popup};
 use crate::ui::{Osd, Row, Style};
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
-use slint::{ComponentHandle, ModelRc, PhysicalPosition, SharedString, Timer, TimerMode, VecModel};
+use slint::{
+    ComponentHandle, Model, ModelRc, PhysicalPosition, SharedString, Timer, TimerMode, VecModel,
+};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
@@ -29,9 +31,6 @@ pub fn show(
     step: i32,
     set: impl Fn(usize, u32) + 'static,
 ) {
-    let names: Vec<&str> = rows.iter().map(|row| row.name.as_str()).collect();
-    let names = SharedString::from(names.join("\n"));
-    let rows = ModelRc::new(VecModel::from(rows));
     let open = OPEN.with_borrow(|open| open.as_ref().map(|(ui, ..)| ui.clone_strong()));
     let update = open.is_some();
     let ui = open.unwrap_or_else(|| {
@@ -39,8 +38,23 @@ pub fn show(
         crate::ui::style(ui.global::<Style>());
         ui
     });
-    ui.set_rows(rows);
-    ui.set_names(names);
+    // Keep the slider instances (including pointer grabs) across scroll events.
+    let model = ui.get_rows();
+    if update
+        && model.row_count() == rows.len()
+        && model
+            .iter()
+            .zip(&rows)
+            .all(|(old, new)| old.name == new.name)
+    {
+        for (i, row) in rows.into_iter().enumerate() {
+            model.set_row_data(i, row);
+        }
+    } else {
+        let names: Vec<&str> = rows.iter().map(|row| row.name.as_str()).collect();
+        ui.set_names(SharedString::from(names.join("\n")));
+        ui.set_rows(ModelRc::new(VecModel::from(rows)));
+    }
     ui.set_step(step);
     ui.on_set_brightness(move |i, v| set(i as usize, v as u32));
     if update {

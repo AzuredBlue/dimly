@@ -55,7 +55,7 @@ impl Monitor {
     /// None for a built-in panel.
     pub fn new(output: &Output, all: &[Output]) -> Option<Self> {
         let edid = output.edid().filter(|_| !output.internal())?;
-        let same = all.iter().filter(|o| o.edid().as_ref() == Some(&edid));
+        let same = all.iter().filter(|o| o.edid() == Some(edid));
         Some(Self {
             place: Place {
                 connector: output.name.clone(),
@@ -79,7 +79,9 @@ impl Monitor {
         if search.silent.iter().any(|s| s.0 == self.place) {
             return false;
         }
-        search.wanted.push(self.place.clone());
+        if !search.wanted.contains(&self.place) {
+            search.wanted.push(self.place.clone());
+        }
         if !std::mem::replace(&mut search.running, true) {
             std::thread::spawn(detect);
         }

@@ -21,6 +21,24 @@ struct Screen {
 }
 
 impl Screen {
+    // Fetch the description in one round trip. Brightness itself is read later
+    // by the worker, after discovery and in order with writes.
+    fn description(&self) -> Option<(i32, String, bool)> {
+        let properties = (
+            SERVICE,
+            self.path.as_str(),
+            "org.freedesktop.DBus.Properties",
+        );
+        let reply = bus::call(properties, "GetAll", &DISPLAY).ok()?;
+        let mut values: std::collections::HashMap<String, zbus::zvariant::OwnedValue> =
+            bus::read(&reply).ok()?;
+        Some((
+            values.remove("MaxBrightness")?.try_into().ok()?,
+            values.remove("Label")?.try_into().ok()?,
+            values.remove("IsInternal")?.try_into().ok()?,
+        ))
+    }
+
     fn property<T: TryFrom<zbus::zvariant::OwnedValue>>(&self, name: &str) -> zbus::Result<T>
     where
         T::Error: Into<zbus::zvariant::Error>,
@@ -40,6 +58,10 @@ impl Brightness for Screen {
         let to = (SERVICE, &*self.path, DISPLAY);
         bus::call(to, "SetBrightness", &(raw, SUPPRESS_INDICATOR))?;
         Ok(())
+    }
+
+    fn signal_name(&self) -> &str {
+        self.path.rsplit('/').next().unwrap_or_default()
     }
 
     fn has_controls(&self) -> bool {
@@ -80,10 +102,21 @@ pub fn watch() {
     let rule = bus::signal((SERVICE, PATH, SERVICE), "BrightnessChanged");
     bus::listen(rule, move |message| {
         let change = bus::read::<(String, i32, String, String)>(&message);
-        if change.is_ok_and(|(_, _, source, _)| Some(source) != own) {
+        if let Ok((name, _, source, _)) = change
+            && Some(source) != own
+        {
             with_app(|a| {
-                a.end_app_hold();
-                a.entries.iter().for_each(|e| e.worker.refresh());
+                // Keep reads ordered with pending writes. An unknown name or ending a
+                // multi-display hold still calls for a full refresh.
+                if a.app_hold.is_none()
+                    && !name.is_empty()
+                    && let Some(e) = a.entries.iter().find(|e| e.signal_name == name)
+                {
+                    e.worker.refresh();
+                } else {
+                    a.end_app_hold();
+                    a.entries.iter().for_each(|e| e.worker.refresh());
+                }
             });
         }
     });
@@ -105,6 +138,11 @@ pub fn enumerate() -> (Vec<Display>, bool) {
             ddc: None,
         };
         let mut read = || {
+            if let Some((max, label, internal)) = screen.description() {
+                screen.max = max;
+                return Ok((label, internal));
+            }
+            // Some services only answer individual property requests.
             screen.max = screen.property("MaxBrightness")?;
             zbus::Result::Ok((
                 screen.property::<String>("Label")?,
@@ -115,6 +153,9 @@ pub fn enumerate() -> (Vec<Display>, bool) {
             Ok(described) if screen.max > 0 => screens.push((screen, described)),
             _ => complete = false,
         }
+    }
+    if screens.is_empty() {
+        return (Vec::new(), false);
     }
     let outputs = outputs();
     let monitors: Vec<Monitor> = outputs.iter().map(Monitor::new).collect();
@@ -151,7 +192,7 @@ struct Monitor {
 
 impl Monitor {
     fn new(output: &Output) -> Self {
-        let edid = output.edid().and_then(|bytes| Edid::parse(&bytes));
+        let edid = output.edid().and_then(Edid::parse);
         let (model, name, serial) =
             edid.map_or_else(Default::default, |e| (e.model, e.name, e.serial));
         Self {

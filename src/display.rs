@@ -22,6 +22,10 @@ pub trait Brightness: Send {
     fn get(&mut self) -> Result<u32>;
     /// Sets brightness in percent (0-100).
     fn set(&mut self, percent: u32) -> Result<()>;
+    #[cfg(target_os = "linux")]
+    fn signal_name(&self) -> &str {
+        ""
+    }
     fn has_controls(&self) -> bool {
         false
     }

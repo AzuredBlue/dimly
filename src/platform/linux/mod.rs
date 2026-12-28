@@ -173,10 +173,14 @@ pub fn listen() {
     watch_accent();
     hotkeys::watch();
     time::watch(|| with_app(App::reschedule));
-    bus::listen_system(bus::signal(TIME_ZONE, "PropertiesChanged"), |_| {
-        with_app(App::reschedule)
-    });
-    bus::listen_system(bus::signal(LOGIN, "PrepareForSleep"), |message| {
+    // Share one socket and executor between both system services.
+    let system = zbus::blocking::Connection::system();
+    bus::listen_on(
+        system.clone(),
+        bus::signal(TIME_ZONE, "PropertiesChanged"),
+        |_| with_app(App::reschedule),
+    );
+    bus::listen_on(system, bus::signal(LOGIN, "PrepareForSleep"), |message| {
         // False after waking.
         if let Ok(false) = bus::read(&message) {
             #[cfg(feature = "trace")]
