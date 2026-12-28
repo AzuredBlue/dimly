@@ -2,9 +2,7 @@ use crate::platform::Rect;
 use crate::platform::window::{self, Popup};
 use crate::ui::{Osd, Row, Style};
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
-use slint::{
-    ComponentHandle, Model, ModelRc, PhysicalPosition, SharedString, Timer, TimerMode, VecModel,
-};
+use slint::{ComponentHandle, ModelRc, PhysicalPosition, SharedString, Timer, TimerMode, VecModel};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
@@ -32,25 +30,7 @@ pub fn show(rows: Vec<Row>, at: u32, step: i32, set: impl Fn(usize, u32) + 'stat
         crate::ui::style(ui.global::<Style>());
         ui
     });
-    // Keep the slider instances (including pointer grabs) across scroll events.
-    let model = ui.get_rows();
-    if update
-        && model.row_count() == rows.len()
-        && model
-            .iter()
-            .zip(&rows)
-            .all(|(old, new)| old.name == new.name)
-    {
-        for (i, row) in rows.into_iter().enumerate() {
-            if model.row_data(i).as_ref() != Some(&row) {
-                model.set_row_data(i, row);
-            }
-        }
-    } else {
-        let names: Vec<&str> = rows.iter().map(|row| row.name.as_str()).collect();
-        ui.set_names(SharedString::from(names.join("\n")));
-        ui.set_rows(ModelRc::new(VecModel::from(rows)));
-    }
+    set_rows(&ui, rows);
     ui.set_step(step);
     ui.on_set_brightness(move |i, v| set(i as usize, v as u32));
     if update {
@@ -103,6 +83,13 @@ pub fn show(rows: Vec<Row>, at: u32, step: i32, set: impl Fn(usize, u32) + 'stat
     let timer = Timer::default();
     timer.start(TimerMode::SingleShot, TIMEOUT, close);
     OPEN.set(Some((ui, timer, popup)));
+}
+
+/// Always a new model, which makes new sliders: one the user has moved no longer follows its row.
+fn set_rows(ui: &Osd, rows: Vec<Row>) {
+    let names: Vec<&str> = rows.iter().map(|row| row.name.as_str()).collect();
+    ui.set_names(SharedString::from(names.join("\n")));
+    ui.set_rows(ModelRc::new(VecModel::from(rows)));
 }
 
 /// Starts the time until the overlay closes over, or holds it while a slider is dragged.
@@ -158,4 +145,45 @@ fn position(ui: &Osd, anchor: Option<Rect>, at: u32) -> PhysicalPosition {
         );
     }
     PhysicalPosition::new(left, work.bottom - (height + MARGIN * scale).round() as i32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use slint::LogicalPosition;
+    use slint::platform::{PointerEventButton, WindowEvent};
+
+    #[test]
+    fn a_used_slider_follows_later_changes() {
+        i_slint_backend_testing::init_no_event_loop();
+        let row = |value| Row {
+            value,
+            ready: true,
+            ..Default::default()
+        };
+        let ui = Osd::new().unwrap();
+        set_rows(&ui, vec![row(40)]);
+        ui.set_step(5);
+        let level = Rc::new(Cell::new(0));
+        let set = level.clone();
+        ui.on_set_brightness(move |_, v| set.set(v));
+        ui.show().unwrap();
+
+        let position = LogicalPosition::new(ui.get_osd_width() / 2.0, ui.get_osd_height() / 2.0);
+        let button = PointerEventButton::Left;
+        let window = ui.window();
+        window.dispatch_event(WindowEvent::PointerMoved { position });
+        window.dispatch_event(WindowEvent::PointerPressed { position, button });
+        window.dispatch_event(WindowEvent::PointerReleased { position, button });
+        assert!(level.get() > 40, "the click did not reach the slider");
+
+        // The level changes elsewhere, then the wheel turns over the slider.
+        set_rows(&ui, vec![row(80)]);
+        window.dispatch_event(WindowEvent::PointerScrolled {
+            position,
+            delta_x: 0.0,
+            delta_y: 60.0,
+        });
+        assert_eq!(level.get(), 85);
+    }
 }

@@ -60,6 +60,9 @@ zbus = { version = "5", default-features = false, features = ["async-io", "block
 [features]
 trace = []
 
+[dev-dependencies]
+i-slint-backend-testing = { version = "=1.19.1", default-features = false }
+
 [build-dependencies]
 embed-resource = "3"
 slint-build = "=1.19.1"
