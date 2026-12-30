@@ -7,7 +7,7 @@ use crate::display::{Controls, Result, VCP_CONTRAST, VCP_INPUT, VCP_VOLUME, inpu
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::mem::ManuallyDrop;
 use std::ptr::{null, null_mut};
-use std::sync::{Mutex, RwLock};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 /// Where a monitor is connected, and which one it is.
@@ -48,8 +48,9 @@ static SEARCH: Mutex<Search> = Mutex::new(Search {
 /// For how long a monitor that did not answer is not asked again.
 const SILENT_FOR: Duration = Duration::from_secs(10);
 
-/// Written to detect monitors again, which ends every other use of the library.
-static LIBRARY: RwLock<Option<Library>> = RwLock::new(None);
+/// Locked for every use: detecting monitors again ends all others, and reading several monitors'
+/// buses at once can hang amdgpu until the GPU is lost (rockowitz/ddcutil#629).
+static LIBRARY: Mutex<Option<Library>> = Mutex::new(None);
 
 impl Monitor {
     /// None for a built-in panel.
@@ -124,7 +125,7 @@ impl Monitor {
 fn detect() {
     let mut found = false;
     // The library detects the monitors by itself when it is first asked for them.
-    let mut detected = LIBRARY.read().unwrap().is_none();
+    let mut detected = LIBRARY.lock().unwrap().is_none();
     loop {
         let wanted = {
             let mut search = SEARCH.lock().unwrap();
@@ -134,7 +135,7 @@ fn detect() {
             }
             std::mem::take(&mut search.wanted)
         };
-        let mut library = LIBRARY.write().unwrap();
+        let mut library = LIBRARY.lock().unwrap();
         if library.is_none() {
             *library = Library::load();
         }
@@ -156,9 +157,9 @@ fn detect() {
     }
 }
 
-/// Runs `f` with an open monitor, which other threads and processes wait for.
+/// Runs `f` with an open monitor. Other threads wait, whichever monitor they want.
 fn open<T>(place: &Place, f: impl FnOnce(&Library, *mut c_void) -> Result<T>) -> Result<T> {
-    let library = LIBRARY.read().unwrap();
+    let library = LIBRARY.lock().unwrap();
     let library = library.as_ref().ok_or("no libddcutil")?;
     let display = library.find(place).ok_or("the monitor is gone")?;
     let mut handle = null_mut();
