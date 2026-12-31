@@ -10,6 +10,7 @@ use std::time::Duration;
 #[derive(Default)]
 pub struct NightLight {
     timer: Timer,
+    save_timer: Timer,
     controller: Option<Controller>,
     manual: Option<(i64, u32)>,
     held: bool,
@@ -145,6 +146,7 @@ impl App {
         if let Some(ui) = night.settings.upgrade() {
             ui.set_manage_night(state.is_some());
             ui.set_schedule_night(self.config.schedule_night);
+            ui.set_night_on(state == Some(true));
             ui.set_warmth(self.config.warmth as i32);
             ui.set_night_error(night.failed);
         }
@@ -152,9 +154,21 @@ impl App {
 
     fn set_target_warmth(&mut self, level: u32) {
         self.config.warmth = level;
-        self.config.save();
+        // Apply live, but avoid rewriting settings.txt for every pointer event.
+        self.night
+            .save_timer
+            .start(TimerMode::SingleShot, Duration::from_millis(250), || {
+                with_app(|a| a.config.save());
+            });
         self.night.manual = None;
         self.update_night_light();
+    }
+
+    pub fn flush_warmth(&self) {
+        if self.night.save_timer.running() {
+            self.night.save_timer.stop();
+            self.config.save();
+        }
     }
 
     fn manage_night(&mut self, state: Option<bool>) {
@@ -313,6 +327,34 @@ mod tests {
         ui.set_night_on(false);
         assert_eq!(ui.get_flyout_height(), base + 44.);
         assert_eq!(ui.get_flyout_width(), 320.);
+    }
+
+    #[test]
+    fn tray_wheel_uses_the_configured_direction_and_step() {
+        use slint::platform::WindowEvent;
+        i_slint_backend_testing::init_no_event_loop();
+        crate::tests::start(&[]);
+        with_app(|a| {
+            a.config = config();
+            a.config.night_light = Some(true);
+            a.night.manual = Some((now(), 50));
+            a.update_night_light();
+        });
+        let ui = Flyout::new().unwrap();
+        bind_flyout(&ui);
+        ui.set_step(-5);
+        ui.show().unwrap();
+        let position = slint::LogicalPosition::new(200., ui.get_flyout_height() - 32.);
+        ui.window()
+            .dispatch_event(WindowEvent::PointerMoved { position });
+        ui.window().dispatch_event(WindowEvent::PointerScrolled {
+            position,
+            delta_x: 0.,
+            delta_y: 60.,
+        });
+        assert_eq!(ui.get_warmth(), 45.);
+        assert_eq!(with_app(|a| a.config.warmth), 60);
+        assert!(ui.get_night_held());
     }
 
     #[test]

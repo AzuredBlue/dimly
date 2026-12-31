@@ -129,6 +129,8 @@ component ShortcutSetting inherits Setting {
 component ControlSetting inherits VerticalLayout {
     in property <string> title;
     in property <int> value;
+    // Dragging assigns the slider value locally. Keep following changes from the tray.
+    changed value => { slider.value = root.value; }
     callback changed(int);
     Divider { }
     SubSetting {
@@ -381,6 +383,7 @@ export component SettingsWindow inherits Window {
     in property <bool> night-available;
     in-out property <bool> manage-night;
     in property <bool> night-error;
+    in property <bool> night-on;
     in property <int> warmth;
     callback manage-night-toggled(bool);
     in-out property <bool> schedule-night;
@@ -541,6 +544,7 @@ export component SettingsWindow inherits Window {
                     title: "Manage Night Light";
                     description: root.night-error ? "Couldn’t update KDE Night Light"
                         : !root.manage-night ? "Let Dimly control KDE Night Light while running"
+                        : !root.night-on ? "Off in the tray. Turn it on there to apply warmth."
                         : root.schedule-night ? "Automatic · Change timing in Schedule"
                         : "Manual · Adjust warmth here or in the tray";
                     description-color: root.night-error ? Style.error-text : Style.secondary;

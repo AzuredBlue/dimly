@@ -813,6 +813,8 @@ fn defer(f: impl FnOnce() + Send + 'static) {
 /// Before the process ends: `App::release`, giving the displays a moment to change.
 fn release() {
     with_app(|a| {
+        #[cfg(target_os = "linux")]
+        a.flush_warmth();
         if a.release() {
             let until = Instant::now() + Duration::from_secs(1);
             while Instant::now() < until && a.entries.iter().any(|e| e.worker.busy_for().is_some())

@@ -1,5 +1,5 @@
 import { Style } from "style.slint";
-import { Icon, LevelSlider, PushButton, Segmented, SettingsButton, Toggle, ValueSlider } from "controls.slint";
+import { ActionKeys, Icon, LevelSlider, PushButton, Segmented, SettingsButton, Toggle, ValueSlider } from "controls.slint";
 
 export struct Row {
     name: string,
@@ -366,28 +366,46 @@ export component Flyout inherits Window {
                         color: Style.error-text;
                         vertical-alignment: center;
                     }
-                    if !root.night-error && root.night-on: ValueSlider {
-                        accessible-label: "Warmth";
+                    if !root.night-error && root.night-on: LevelSlider {
+                        horizontal-stretch: 1;
+                        track: 16px;
+                        icon: false;
+                        step: root.step;
+                        label: "Warmth";
                         value <=> root.warmth;
                         changed(v) => { root.warmth-set(v); }
                     }
-                    if !root.night-error && root.night-on: Rectangle {
+                    if !root.night-error && root.night-on && !root.night-held: Text {
                         width: 40px;
-                        background: root.night-held ? Style.primary-container : transparent;
+                        text: "\{round(root.warmth)}%";
+                        color: Style.primary;
+                        font-size: 13px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    if !root.night-error && root.night-on && root.night-held: Rectangle {
+                        width: 40px;
+                        background: Style.primary-container;
                         border-radius: 12px;
+                        border-width: resume-keys.has-focus ? 2px : 0px;
+                        border-color: Style.primary;
                         Text {
-                            text: resume.has-hover && root.night-held ? "Auto" : "\{round(root.warmth)}%";
-                            color: root.night-held ? Style.on-primary-container : Style.primary;
+                            text: resume.has-hover || resume-keys.has-focus ? "Auto" : "\{round(root.warmth)}%";
+                            color: Style.on-primary-container;
                             font-size: 13px;
                             font-weight: 600;
                             horizontal-alignment: center;
                             vertical-alignment: center;
                         }
                         resume := TouchArea {
-                            enabled: root.night-held;
                             accessible-role: button;
                             accessible-label: "Resume Night Light schedule";
+                            accessible-action-default => { root.resume-night(); }
                             clicked => { root.resume-night(); }
+                        }
+                        resume-keys := ActionKeys {
+                            activated => { root.resume-night(); }
                         }
                     }
                     if !root.night-error && !root.night-on: Text {

@@ -22,7 +22,7 @@ component FocusRing {
 }
 
 /// Space or Return, for a control that has the keyboard.
-component ActionKeys inherits FocusScope {
+export component ActionKeys inherits FocusScope {
     callback activated();
     x: 0;
     width: 0;
@@ -217,6 +217,7 @@ component WheelArea inherits TouchArea {
 
 /// A brightness slider; the mouse wheel steps it by `step`.
 export component LevelSlider {
+    in property <string> label;
     in property <bool> enabled: true;
     in property <int> step: 2;
     in property <length> track: 40px;
@@ -232,6 +233,7 @@ export component LevelSlider {
             root.changed(root.value);
         }
         ExpressiveSlider {
+            accessible-label: root.label;
             width: 100%;
             height: 100%;
             enabled: root.enabled;
