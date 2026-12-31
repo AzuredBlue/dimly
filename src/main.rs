@@ -7,6 +7,8 @@ mod display;
 mod flyout;
 mod hotkeys;
 mod idle;
+#[cfg(target_os = "linux")]
+mod night_light;
 mod osd;
 mod platform;
 mod schedule;
@@ -99,6 +101,8 @@ struct App {
     app_hold: Option<(String, u32)>,
     closed_at: Option<Instant>,
     schedule: schedule::Scheduler,
+    #[cfg(target_os = "linux")]
+    night: night_light::NightLight,
     idle: idle::Idle,
     /// A command line change waiting for the first reads.
     pending: Option<cli::Pending>,

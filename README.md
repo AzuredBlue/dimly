@@ -54,12 +54,28 @@ In Settings → Schedule, search for a nearby city and select it. Add a time and
 Fixed times take priority if two events coincide. Clearing the city pauses solar events.
 
 Search and calculations run offline. Dimly saves only the selected city ID in its local
-settings. It never requests your device location. The times use the Windows time zone.
+settings. It never requests your device location. The times use the system time zone.
 Days without a sunrise or sunset skip that event.
 
 The city list is a filtered, rounded extract of [GeoNames cities15000](https://download.geonames.org/export/dump/),
 licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Estimates use
 [NOAA's solar equations](https://gml.noaa.gov/grad/solcalc/solareqns.PDF).
+
+## Night Light on KDE
+
+In **Settings → Schedule**, enable **Manage Night Light** and set the target warmth for
+all displays. Dimly fades to that target by sunset and back to neutral by sunrise, using
+the selected city and the same transition length as brightness. Without a city, the
+targets are 7 PM and 7 AM. Brightness scheduling can stay off.
+
+The tray slider changes warmth until the next fade. Click the highlighted percentage to
+resume immediately. The switch keeps Night Light off until you turn it back on.
+At 0% the display is neutral (6500 K). At 100% the target is 2000 K.
+
+Dimly uses KWin’s constant mode while managing Night Light. Turning off **Manage Night Light**
+or quitting normally restores the previous KDE settings. After a crash, restart Dimly
+and turn off management to restore them. The original values are saved in
+`~/.config/dimly/night-light.backup` while Dimly has control.
 
 ## Command line
 
@@ -107,6 +123,7 @@ The modifiers are a bit mask: `1` Alt, `2` Control, `4` Shift, `8` the Windows k
 - KDE Plasma 6.2 or later on Wayland, on a 64-bit PC. Dimly was only tested on Plasma 6.8; other
   desktops and X11 do not work.
 - Its power manager, PowerDevil, which sets the brightness.
+- Optional, for Night Light: KWin Night Light and the KDE tools `kreadconfig6` and `kwriteconfig6`.
 - Optional, for a monitor's contrast, volume and input source: libddcutil 2 or later
   (`libddcutil.so.5`) and access to `/dev/i2c-*`, which its package usually sets up.
 - Optional, to not dim while audio plays: `pactl`, which also works with PipeWire.

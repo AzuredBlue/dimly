@@ -40,6 +40,8 @@ pub fn show(rows: Rc<VecModel<Row>>, presets: &[u32], step: i32, anchor: Option<
     crate::ui::style(ui.global::<Style>());
     ui.set_rows(ModelRc::from(rows));
     ui.set_step(step);
+    #[cfg(target_os = "linux")]
+    crate::night_light::bind_flyout(&ui);
     ui.on_set_brightness(|row, v| {
         with_app(|a| {
             let group = a.groups[row as usize].clone();

@@ -1,5 +1,5 @@
 import { Style } from "style.slint";
-import { Icon, LevelSlider, PushButton, Segmented, SettingsButton, ValueSlider } from "controls.slint";
+import { Icon, LevelSlider, PushButton, Segmented, SettingsButton, Toggle, ValueSlider } from "controls.slint";
 
 export struct Row {
     name: string,
@@ -269,6 +269,14 @@ component Bar inherits Rectangle {
 
 export component Flyout inherits Window {
     default-font-family: "Google Sans Flex";
+    in property <bool> manage-night;
+    in-out property <bool> night-on;
+    in property <bool> night-held;
+    in property <bool> night-error;
+    in-out property <float> warmth;
+    callback night-toggled(bool);
+    callback warmth-set(int);
+    callback resume-night();
     in property <[Row]> rows;
     in property <int> step: 2;
     in property <[int]> presets;
@@ -288,6 +296,7 @@ export component Flyout inherits Window {
     // Fixed so the size is known before the window exists and it can be created in place.
     out property <length> flyout-width: 320px;
     out property <length> flyout-height: 2 * Style.pad + row-count * Style.row-height + (row-count - 1) * Style.row-gap + Style.bar-height
+        + (manage-night ? Style.row-gap + 32px : 0)
         + (presets.length > 0 ? Style.row-gap + Style.preset-height : 0)
         + (expanded >= 0 ? Style.row-gap + Style.panel-height : 0);
     no-frame: true;
@@ -337,6 +346,57 @@ export component Flyout inherits Window {
                     color: Style.secondary;
                     horizontal-alignment: center;
                     vertical-alignment: center;
+                }
+                if root.manage-night: HorizontalLayout {
+                    height: 32px;
+                    spacing: 8px;
+                    Toggle {
+                        accessible-label: "Night Light";
+                        checked <=> root.night-on;
+                        toggled => { root.night-toggled(self.checked); }
+                    }
+                    Text {
+                        width: 76px;
+                        text: "Night Light";
+                        color: Style.secondary;
+                        vertical-alignment: center;
+                    }
+                    if root.night-error: Text {
+                        text: "KDE unavailable";
+                        color: Style.error-text;
+                        vertical-alignment: center;
+                    }
+                    if !root.night-error && root.night-on: ValueSlider {
+                        accessible-label: "Warmth";
+                        value <=> root.warmth;
+                        changed(v) => { root.warmth-set(v); }
+                    }
+                    if !root.night-error && root.night-on: Rectangle {
+                        width: 40px;
+                        background: root.night-held ? Style.primary-container : transparent;
+                        border-radius: 12px;
+                        Text {
+                            text: resume.has-hover && root.night-held ? "Auto" : "\{round(root.warmth)}%";
+                            color: root.night-held ? Style.on-primary-container : Style.primary;
+                            font-size: 13px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        resume := TouchArea {
+                            enabled: root.night-held;
+                            accessible-role: button;
+                            accessible-label: "Resume Night Light schedule";
+                            clicked => { root.resume-night(); }
+                        }
+                    }
+                    if !root.night-error && !root.night-on: Text {
+                        text: "Off";
+                        color: Style.secondary;
+                        horizontal-stretch: 1;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
                 }
                 if presets.length > 0: HorizontalLayout {
                     height: Style.preset-height;

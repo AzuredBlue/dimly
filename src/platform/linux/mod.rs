@@ -31,6 +31,7 @@ mod ddc;
 pub mod fonts;
 pub mod hotkeys;
 pub mod idle;
+pub mod night_light;
 mod outputs;
 pub mod time;
 pub mod tray;

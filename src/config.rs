@@ -16,6 +16,9 @@ pub struct Config {
     pub idle_minutes: u32,
     pub idle_level: u32,
     pub city: Option<crate::solar::City>,
+    /// None leaves KDE alone. Some(false) keeps the tray control but switches the tint off.
+    pub night_light: Option<bool>,
+    pub warmth: u32,
     pub schedule_on: bool,
     /// Minutes a fade takes to reach its point's time; one of `TRANSITIONS`.
     pub transition: u32,
@@ -143,6 +146,7 @@ impl Config {
             step: 2,
             idle_minutes: 5,
             idle_level: 20,
+            warmth: 50,
             transition: 30,
             app_monitor_only: true,
             ..Self::default()
@@ -188,6 +192,14 @@ impl Config {
                     }
                 }
                 (Some("city"), Some(id), _) => config.city = crate::solar::find(id),
+                (Some("night_light"), Some(state), Some(value)) => {
+                    config.night_light = match state {
+                        "on" => Some(true),
+                        "off" => Some(false),
+                        _ => None,
+                    };
+                    config.warmth = value.parse::<u32>().unwrap_or(50).min(100);
+                }
                 (Some("schedule_on"), Some(value), _) => config.schedule_on = value == "1",
                 (Some("transition"), Some(value), _) => {
                     if let Some(&t) = TRANSITIONS.iter().find(|t| t.to_string() == value) {
@@ -276,6 +288,14 @@ impl Config {
             "idle\t{}\t{}\t{}\n",
             self.idle_on as u8, self.idle_minutes, self.idle_level
         );
+        let state = match self.night_light {
+            Some(true) => "on",
+            Some(false) => "off",
+            None => "system",
+        };
+        if self.night_light.is_some() || self.warmth != 50 {
+            text += &format!("night_light\t{state}\t{}\n", self.warmth);
+        }
         if let Some(city) = self.city {
             text += &format!("city\t{}\n", city.id);
         }

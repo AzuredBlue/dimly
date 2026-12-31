@@ -378,6 +378,12 @@ export component SettingsWindow inherits Window {
     in property <[string]> matches;
     callback search-city(string);
     callback choose-city(string);
+    in property <bool> night-available;
+    in-out property <bool> manage-night;
+    in property <bool> night-error;
+    in property <int> warmth;
+    callback manage-night-toggled(bool);
+    callback warmth-set(int);
     in-out property <bool> schedule-on;
     in-out property <int> transition;
     in property <[string]> times;
@@ -675,7 +681,7 @@ export component SettingsWindow inherits Window {
             Card {
                 Setting {
                     icon: "\u{E823}";
-                    title: "Use schedule";
+                    title: root.night-available ? "Schedule brightness" : "Use schedule";
                     Toggle {
                         checked <=> root.schedule-on;
                         toggled => { root.schedule-toggled(self.checked); }
@@ -684,7 +690,7 @@ export component SettingsWindow inherits Window {
                 Divider { }
                 SubSetting {
                     title: "Transition";
-                    description: "Each brightness is reached by its time";
+                    description: root.manage-night ? "Applies to brightness and Night Light" : "Each brightness is reached by its time";
                     VerticalLayout {
                         alignment: center;
                         Dropdown {
@@ -724,11 +730,31 @@ export component SettingsWindow inherits Window {
                     title: "No matches. Try a larger city nearby.";
                 }
             }
+            if root.night-available: Card {
+                Setting {
+                    icon: "\u{E706}";
+                    title: "Manage Night Light";
+                    description: root.night-error ? "Couldn’t update KDE Night Light"
+                        : !root.manage-night ? "Let Dimly control KDE Night Light while running"
+                        : root.city == "" ? "Warm by 7 PM, neutral by 7 AM. Choose a city for solar times."
+                        : "Warm by sunset, neutral by sunrise";
+                    description-color: root.night-error ? Style.error-text : Style.secondary;
+                    Toggle {
+                        checked <=> root.manage-night;
+                        toggled => { root.manage-night-toggled(self.checked); }
+                    }
+                }
+                if root.manage-night: ControlSetting {
+                    title: "Target warmth";
+                    value: root.warmth;
+                    changed(v) => { root.warmth-set(v); }
+                }
+            }
             HorizontalLayout {
                 padding-top: 8px;
                 padding-bottom: 4px;
                 Heading {
-                    text: "Times";
+                    text: root.night-available ? "Brightness times" : "Times";
                     vertical-alignment: center;
                     horizontal-stretch: 1;
                 }

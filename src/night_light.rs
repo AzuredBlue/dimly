@@ -1,0 +1,312 @@
+//! A solar schedule for all outputs, independent of the monitor brightness points.
+use crate::config::{Config, SUNRISE, SUNSET};
+use crate::platform::night_light::Controller;
+use crate::schedule::{DAY, MINUTE, now};
+use crate::ui::{Flyout, SettingsWindow};
+use crate::{App, with_app};
+use slint::{ComponentHandle, Timer, TimerMode, Weak};
+use std::time::Duration;
+
+#[derive(Default)]
+pub struct NightLight {
+    timer: Timer,
+    controller: Option<Controller>,
+    manual: Option<(i64, u32)>,
+    held: bool,
+    level: u32,
+    failed: bool,
+    flyout: Weak<Flyout>,
+    settings: Weak<SettingsWindow>,
+}
+
+#[derive(Debug, PartialEq)]
+struct Plan {
+    level: u32,
+    wake: i64,
+    held: bool,
+    manual: Option<(i64, u32)>,
+}
+
+/// Reconstruct the fade from wall time, including on startup or after sleep.
+/// Look farther than a week at high latitudes where the previous sunset can be months ago.
+fn plan(config: &Config, t: i64, manual: Option<(i64, u32)>) -> Plan {
+    let day = t.div_euclid(DAY);
+    let mut last = None;
+    let mut next = None;
+    for distance in 0..=185 {
+        for d in [day - distance, day + distance] {
+            for (slot, hour, level) in [(SUNRISE, 7, 0), (SUNSET, 19, config.warmth)] {
+                let time = match config.city {
+                    Some(city) => city.local_time(d, slot),
+                    None => Some(d * DAY + hour * 60 * MINUTE),
+                };
+                if let Some(time) = time {
+                    if time <= t {
+                        last = last.max(Some((time, level)));
+                    } else if next.is_none_or(|(n, _)| time < n) {
+                        next = Some((time, level));
+                    }
+                }
+            }
+        }
+        // UTC dates may land on the adjacent local day.
+        if distance >= 2 && last.is_some() && next.is_some() {
+            break;
+        }
+    }
+    let (at, mut from) = last.unwrap_or((day * DAY, 0));
+    let (end, to) = next.unwrap_or(((day + 1) * DAY, from));
+    let length = i64::from(config.transition) * MINUTE;
+    let start = at.max(end - length);
+    let fading = t >= start;
+    // Keep an override made during a fade through its endpoint. The next
+    // fade starts at the user's actual level, even if it is already warmer.
+    let manual = manual.filter(|(since, _)| *since >= at - length && *since <= t);
+    let held = manual.is_some_and(|(since, _)| !fading || since >= start);
+    if let Some((_, level)) = manual {
+        from = level;
+    }
+    if held || !fading || from == to {
+        return Plan {
+            level: from,
+            wake: if fading { end } else { start },
+            held,
+            manual,
+        };
+    }
+    // Wake once per percentage point. KWin smooths each change in temperature.
+    let steps = i64::from(from.abs_diff(to));
+    let done = (t - start) * steps / (end - start);
+    let level = if to > from {
+        from + done as u32
+    } else {
+        from - done as u32
+    };
+    let wake = start + ((done + 1) * (end - start) + steps - 1) / steps;
+    Plan {
+        level,
+        wake,
+        held: false,
+        manual,
+    }
+}
+
+impl App {
+    pub fn update_night_light(&mut self) {
+        let night = &mut self.night;
+        night.timer.stop();
+        let on = self.config.night_light;
+        if on == Some(true) {
+            let t = now();
+            let p = plan(&self.config, t, night.manual);
+            night.manual = p.manual;
+            night.held = p.held;
+            night.level = p.level;
+            let ms = p.wake - t;
+            #[cfg(feature = "trace")]
+            let ms = ms / crate::trace::clock_scale();
+            night.timer.start(
+                TimerMode::SingleShot,
+                Duration::from_millis(ms as u64 + 1),
+                || with_app(App::update_night_light),
+            );
+        } else {
+            night.manual = None;
+            night.held = false;
+            night.level = 0;
+        }
+        #[cfg(feature = "trace")]
+        let fake = std::env::var_os("DIMLY_FAKE_DISPLAYS").is_some();
+        #[cfg(not(feature = "trace"))]
+        let fake = false;
+        if !cfg!(test) && !fake && (on.is_some() || night.controller.is_some()) {
+            night
+                .controller
+                .get_or_insert_with(Controller::new)
+                .set(on.map(|_| night.level));
+        }
+        self.show_night();
+    }
+
+    fn show_night(&self) {
+        let night = &self.night;
+        let state = self.config.night_light;
+        if let Some(ui) = night.flyout.upgrade() {
+            ui.set_manage_night(state.is_some());
+            ui.set_night_on(state == Some(true));
+            ui.set_night_held(night.held);
+            ui.set_warmth(night.level as f32);
+            ui.set_night_error(night.failed);
+        }
+        if let Some(ui) = night.settings.upgrade() {
+            ui.set_manage_night(state.is_some());
+            ui.set_warmth(self.config.warmth as i32);
+            ui.set_night_error(night.failed);
+        }
+    }
+
+    fn manage_night(&mut self, state: Option<bool>) {
+        let resize = self.config.night_light.is_some() != state.is_some();
+        self.config.night_light = state;
+        self.config.save();
+        self.update_night_light();
+        if resize && crate::flyout::is_open() {
+            crate::flyout::reposition(crate::platform::tray::anchor());
+        }
+    }
+}
+
+pub fn report(failed: bool) {
+    with_app(|a| {
+        a.night.failed = failed;
+        a.show_night();
+    });
+}
+
+pub fn bind_settings(ui: &SettingsWindow) {
+    with_app(|a| {
+        a.night.settings = ui.as_weak();
+        ui.set_night_available(a.config.night_light.is_some());
+        a.show_night();
+    });
+    if !ui.get_night_available() {
+        let weak = ui.as_weak();
+        std::thread::spawn(move || {
+            if crate::platform::night_light::available() {
+                let _ = weak.upgrade_in_event_loop(|ui| ui.set_night_available(true));
+            }
+        });
+    }
+    ui.on_manage_night_toggled(|on| with_app(|a| a.manage_night(on.then_some(true))));
+    ui.on_warmth_set(|level| {
+        with_app(|a| {
+            a.config.warmth = level as u32;
+            a.config.save();
+            a.night.manual = None;
+            a.update_night_light();
+        })
+    });
+}
+
+pub fn bind_flyout(ui: &Flyout) {
+    with_app(|a| {
+        a.night.flyout = ui.as_weak();
+        a.show_night();
+    });
+    ui.on_night_toggled(|on| with_app(|a| a.manage_night(Some(on))));
+    ui.on_warmth_set(|level| {
+        with_app(|a| {
+            a.night.manual = Some((now(), level as u32));
+            a.update_night_light();
+        })
+    });
+    ui.on_resume_night(|| {
+        with_app(|a| {
+            a.night.manual = None;
+            a.update_night_light();
+        })
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const MORNING: i64 = 7 * 60 * MINUTE;
+    const EVENING: i64 = 19 * 60 * MINUTE;
+
+    fn config() -> Config {
+        Config {
+            warmth: 60,
+            transition: 30,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn reaches_both_targets_even_when_brightness_is_disabled() {
+        let c = config();
+        for (t, expected) in [
+            (0, 60),
+            (MORNING - 15 * MINUTE, 30),
+            (MORNING, 0),
+            (EVENING - 30 * MINUTE, 0),
+            (EVENING - 15 * MINUTE, 30),
+            (EVENING, 60),
+        ] {
+            let p = plan(&c, t, None);
+            assert_eq!(p.level, expected);
+            assert!(p.wake > t);
+        }
+        assert_eq!(plan(&c, MORNING, None).wake, EVENING - 30 * MINUTE);
+    }
+
+    #[test]
+    fn solar_fade_tracks_the_selected_city() {
+        crate::tests::set_time_zone();
+        let city = crate::solar::find("2950159").unwrap();
+        let c = Config {
+            city: Some(city),
+            ..config()
+        };
+        for day in [20_625, 20_808] {
+            let sunset = city.local_time(day, SUNSET).unwrap();
+            let sunrise = city.local_time(day, SUNRISE).unwrap();
+            assert_eq!(plan(&c, sunrise, None).wake, sunset - 30 * MINUTE);
+            assert_eq!(plan(&c, sunset - 15 * MINUTE, None).level, 30);
+            assert_eq!(plan(&c, sunset, None).level, 60);
+        }
+    }
+
+    #[test]
+    fn manual_during_a_fade_holds_until_the_next_fade_then_eases_back() {
+        let c = config();
+        let manual = Some((EVENING - 5 * MINUTE, 40));
+        let next = DAY + MORNING;
+        for t in [EVENING - MINUTE, EVENING, DAY, next - 31 * MINUTE] {
+            let p = plan(&c, t, manual);
+            assert!(p.held);
+            assert_eq!(p.level, 40);
+        }
+        let start = plan(&c, next - 30 * MINUTE, manual);
+        assert!(!start.held);
+        assert_eq!(start.level, 40);
+        assert_eq!(plan(&c, next - 15 * MINUTE, start.manual).level, 20);
+        assert_eq!(plan(&c, next, manual).manual, None);
+        assert_eq!(plan(&c, next, manual).level, 0);
+    }
+
+    #[test]
+    fn flyout_override_and_resume_keep_the_same_compact_row() {
+        i_slint_backend_testing::init_no_event_loop();
+        crate::tests::start(&[]);
+        with_app(|a| {
+            a.config = config();
+            a.config.night_light = Some(true);
+            a.update_night_light();
+        });
+        let ui = Flyout::new().unwrap();
+        let base = ui.get_flyout_height();
+        bind_flyout(&ui);
+        assert_eq!(ui.get_flyout_height(), base + 44.);
+        ui.invoke_warmth_set(83);
+        assert!(ui.get_night_held());
+        assert_eq!(ui.get_warmth(), 83.);
+        ui.invoke_resume_night();
+        assert!(!ui.get_night_held());
+        assert_eq!(with_app(|a| a.config.warmth), 60);
+        ui.set_night_on(false);
+        assert_eq!(ui.get_flyout_height(), base + 44.);
+        assert_eq!(ui.get_flyout_width(), 320.);
+    }
+
+    #[test]
+    fn instant_and_zero_warmth_have_no_intermediate_steps() {
+        let mut c = config();
+        c.transition = 0;
+        assert_eq!(plan(&c, EVENING - 1, None).wake, EVENING);
+        assert_eq!(plan(&c, EVENING, Some((EVENING - 1, 25))).level, 60);
+        c.warmth = 0;
+        c.transition = 60;
+        assert_eq!(plan(&c, EVENING - 1, None).wake, EVENING);
+    }
+}

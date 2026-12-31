@@ -112,6 +112,8 @@ impl App {
     }
 
     fn catch_up(&mut self, within: i64) {
+        #[cfg(target_os = "linux")]
+        self.update_night_light();
         self.schedule.fade = None;
         self.schedule.timer.stop();
         if !self.config.schedule_on || self.config.schedule.is_empty() {
@@ -445,6 +447,8 @@ impl App {
 /// Fills the schedule section of the settings window and handles its changes.
 pub fn bind(ui: &SettingsWindow) {
     crate::solar::bind(ui);
+    #[cfg(target_os = "linux")]
+    crate::night_light::bind_settings(ui);
     let mut times: Vec<SharedString> = (0..48)
         .map(|s| {
             let (h, m) = (s / 2, s % 2 * 30);
