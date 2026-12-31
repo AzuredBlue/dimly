@@ -5,7 +5,7 @@ use std::io;
 use std::process::Command;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const NIGHT: bus::Object = (
     "org.kde.KWin",
@@ -23,35 +23,24 @@ impl Controller {
     pub fn new() -> Self {
         let (tx, rx) = mpsc::channel();
         let worker = thread::spawn(move || {
-            let mut applied = None;
-            'worker: while let Ok(mut requested) = rx.recv() {
-                // Coalesce a slider drag before spawning any KConfig tools.
-                loop {
-                    match rx.recv_timeout(Duration::from_millis(100)) {
-                        Ok(newer) => requested = newer,
-                        Err(RecvTimeoutError::Disconnected) => break 'worker,
-                        Err(RecvTimeoutError::Timeout) => break,
+            let mut session = Session::default();
+            let mut failed = false;
+            while let Some(requested) = latest(&rx) {
+                let result = session.apply(requested);
+                if let Err(error) = &result {
+                    eprintln!("Night Light: {error}");
+                    if requested.is_some()
+                        && let Err(error) = session.restore()
+                    {
+                        eprintln!("Restoring Night Light: {error}");
                     }
                 }
-                if requested == applied && applied.is_some() {
-                    continue;
-                }
-                match apply(requested, applied) {
-                    Ok(()) => {
-                        applied = requested;
-                        crate::defer(|| crate::night_light::report(false));
-                    }
-                    Err(error) => {
-                        eprintln!("Night Light: {error}");
-                        applied = None;
-                        if let Err(error) = restore(None) {
-                            eprintln!("Restoring Night Light: {error}");
-                        }
-                        crate::defer(|| crate::night_light::report(true));
-                    }
+                if failed != result.is_err() {
+                    failed = result.is_err();
+                    crate::defer(move || crate::night_light::report(failed));
                 }
             }
-            if let Err(error) = restore(applied) {
+            if let Err(error) = session.restore() {
                 eprintln!("Restoring Night Light: {error}");
             }
         });
@@ -73,6 +62,21 @@ impl Drop for Controller {
             let _ = worker.join();
         }
     }
+}
+
+// A fixed window keeps the slider responsive throughout a long drag. A
+// disconnected channel means quit, so skip pending writes and restore now.
+fn latest<T>(rx: &mpsc::Receiver<T>) -> Option<T> {
+    let mut value = rx.recv().ok()?;
+    let until = Instant::now() + Duration::from_millis(100);
+    while let Some(left) = until.checked_duration_since(Instant::now()) {
+        match rx.recv_timeout(left) {
+            Ok(newer) => value = newer,
+            Err(RecvTimeoutError::Disconnected) => return None,
+            Err(RecvTimeoutError::Timeout) => break,
+        }
+    }
+    Some(value)
 }
 
 fn tool(program: &str, key: &str) -> Command {
@@ -103,16 +107,27 @@ fn write(key: &str, value: &str) -> io::Result<()> {
     Ok(())
 }
 
-fn backup() -> io::Result<()> {
+type Values = [String; 3];
+
+fn parse_backup(text: &str) -> io::Result<Values> {
+    let fields: Vec<_> = text.split('\t').map(String::from).collect();
+    fields
+        .try_into()
+        .map_err(|_| io::Error::other("invalid Night Light backup"))
+}
+
+fn backup(current: &Values) -> io::Result<Values> {
     let path = config::dir().join("night-light.backup");
     if path.try_exists()? {
-        return Ok(());
+        // A crash may have left KWin in constant mode. Validate the original
+        // settings before touching any keys in this session.
+        return parse_backup(&std::fs::read_to_string(path)?);
     }
-    let values = KEYS.map(read).into_iter().collect::<io::Result<Vec<_>>>()?;
     std::fs::create_dir_all(config::dir())?;
     let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, values.join("\t"))?;
-    std::fs::rename(tmp, path)
+    std::fs::write(&tmp, current.join("\t"))?;
+    std::fs::rename(tmp, path)?;
+    Ok(current.clone())
 }
 
 fn settings(level: u32) -> [String; 3] {
@@ -123,49 +138,107 @@ fn settings(level: u32) -> [String; 3] {
     ]
 }
 
-fn restore(applied: Option<u32>) -> io::Result<()> {
-    let path = config::dir().join("night-light.backup");
-    if !path.try_exists()? {
-        return Ok(());
-    }
-    let text = std::fs::read_to_string(&path)?;
-    let values: Vec<_> = text.split('\t').collect();
-    if values.len() != KEYS.len() {
-        return Err(io::Error::other("invalid Night Light backup"));
-    }
-    let expected = applied.map(settings);
-    for (i, key) in KEYS.into_iter().enumerate() {
-        // Leave keys changed in System Settings since our last write alone.
-        if let Some(expected) = &expected
-            && read(key)? != expected[i]
-        {
-            continue;
-        }
-        write(key, values[i])?;
-    }
-    std::fs::remove_file(path)
-}
-
 pub fn available() -> bool {
     bus::get::<bool>(NIGHT, "available").unwrap_or(false)
 }
 
-fn apply(level: Option<u32>, applied: Option<u32>) -> io::Result<()> {
-    let Some(level) = level else {
-        return restore(applied);
-    };
-    if applied.is_none() {
-        if !available() {
-            return Err(io::Error::other("KWin Night Light unavailable"));
+#[derive(Default)]
+struct Session {
+    original: Option<Values>,
+    // Track successful writes individually. A failed operation may have
+    // changed only one of the three keys, including during restoration.
+    expected: Values,
+}
+
+impl Session {
+    fn apply(&mut self, level: Option<u32>) -> io::Result<()> {
+        let Some(level) = level else {
+            return self.restore();
+        };
+        if self.original.is_none() {
+            if !available() {
+                return Err(io::Error::other("KWin Night Light unavailable"));
+            }
+            self.expected = [read(KEYS[0])?, read(KEYS[1])?, read(KEYS[2])?];
+            self.original = Some(backup(&self.expected)?);
         }
-        backup()?;
+        self.update(settings(level), false, read, write)
     }
-    let previous = applied.map(settings);
-    let desired = settings(level);
-    for (i, key) in KEYS.into_iter().enumerate() {
-        if previous.as_ref().is_none_or(|old| old[i] != desired[i]) {
-            write(key, &desired[i])?;
+
+    fn restore(&mut self) -> io::Result<()> {
+        let Some(original) = self.original.clone() else {
+            return Ok(());
+        };
+        self.update(original, true, read, write)?;
+        std::fs::remove_file(config::dir().join("night-light.backup"))?;
+        self.original = None;
+        Ok(())
+    }
+
+    fn update(
+        &mut self,
+        desired: Values,
+        restoring: bool,
+        mut get: impl FnMut(&str) -> io::Result<String>,
+        mut set: impl FnMut(&str, &str) -> io::Result<()>,
+    ) -> io::Result<()> {
+        for (i, key) in KEYS.into_iter().enumerate() {
+            if self.expected[i] == desired[i] {
+                continue;
+            }
+            // Never undo a change made outside Dimly during our session.
+            if get(key)? != self.expected[i] {
+                if restoring {
+                    continue;
+                }
+                return Err(io::Error::other("KDE Night Light settings changed"));
+            }
+            set(key, &desired[i])?;
+            self.expected[i].clone_from(&desired[i]);
         }
+        Ok(())
     }
-    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    #[test]
+    fn backup_preserves_missing_keys_and_rejects_truncation() {
+        assert_eq!(parse_backup("4000\t\t").unwrap(), ["4000", "", ""]);
+        assert!(parse_backup("4000\t").is_err());
+    }
+
+    #[test]
+    fn partial_writes_and_restore_retries_leave_external_edits_alone() {
+        let original: Values = ["4000".into(), "DarkLight".into(), "false".into()];
+        let current = RefCell::new(original.clone());
+        let index = |key: &str| KEYS.iter().position(|k| *k == key).unwrap();
+        let get = |key: &str| Ok(current.borrow()[index(key)].clone());
+        let set = |key: &str, value: &str| {
+            current.borrow_mut()[index(key)] = value.into();
+            Ok(())
+        };
+        let mut session = Session {
+            original: Some(original.clone()),
+            expected: original.clone(),
+        };
+        let fail = |key: &str, value: &str| {
+            if key == "Mode" {
+                Err(io::Error::other("locked"))
+            } else {
+                set(key, value)
+            }
+        };
+        assert!(session.update(settings(50), false, get, fail).is_err());
+        assert_eq!(*current.borrow(), ["4250", "DarkLight", "false"]);
+        session.update(settings(50), false, get, set).unwrap();
+        assert!(session.update(original.clone(), true, get, fail).is_err());
+        current.borrow_mut()[0] = "3500".into();
+        current.borrow_mut()[1] = "Automatic".into();
+        session.update(original, true, get, set).unwrap();
+        assert_eq!(*current.borrow(), ["3500", "Automatic", "false"]);
+    }
 }
