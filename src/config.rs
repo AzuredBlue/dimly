@@ -19,6 +19,7 @@ pub struct Config {
     /// None leaves KDE alone. Some(false) keeps the tray control but switches the tint off.
     pub night_light: Option<bool>,
     pub warmth: u32,
+    pub schedule_night: bool,
     pub schedule_on: bool,
     /// Minutes a fade takes to reach its point's time; one of `TRANSITIONS`.
     pub transition: u32,
@@ -147,6 +148,7 @@ impl Config {
             idle_minutes: 5,
             idle_level: 20,
             warmth: 50,
+            schedule_night: true,
             transition: 30,
             app_monitor_only: true,
             ..Self::default()
@@ -198,6 +200,7 @@ impl Config {
                         "off" => Some(false),
                         _ => None,
                     };
+                    config.schedule_night = fields.next() != Some("manual");
                     config.warmth = value.parse::<u32>().unwrap_or(50).min(100);
                 }
                 (Some("schedule_on"), Some(value), _) => config.schedule_on = value == "1",
@@ -293,8 +296,13 @@ impl Config {
             Some(false) => "off",
             None => "system",
         };
-        if self.night_light.is_some() || self.warmth != 50 {
-            text += &format!("night_light\t{state}\t{}\n", self.warmth);
+        if self.night_light.is_some() || self.warmth != 50 || !self.schedule_night {
+            let mode = if self.schedule_night {
+                "auto"
+            } else {
+                "manual"
+            };
+            text += &format!("night_light\t{state}\t{}\t{mode}\n", self.warmth);
         }
         if let Some(city) = self.city {
             text += &format!("city\t{}\n", city.id);

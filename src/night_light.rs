@@ -96,7 +96,7 @@ impl App {
         let night = &mut self.night;
         night.timer.stop();
         let on = self.config.night_light;
-        if on == Some(true) {
+        if on == Some(true) && self.config.schedule_night {
             let t = now();
             let p = plan(&self.config, t, night.manual);
             night.manual = p.manual;
@@ -113,7 +113,11 @@ impl App {
         } else {
             night.manual = None;
             night.held = false;
-            night.level = 0;
+            night.level = if on == Some(true) {
+                self.config.warmth
+            } else {
+                0
+            };
         }
         #[cfg(feature = "trace")]
         let fake = std::env::var_os("DIMLY_FAKE_DISPLAYS").is_some();
@@ -140,9 +144,17 @@ impl App {
         }
         if let Some(ui) = night.settings.upgrade() {
             ui.set_manage_night(state.is_some());
+            ui.set_schedule_night(self.config.schedule_night);
             ui.set_warmth(self.config.warmth as i32);
             ui.set_night_error(night.failed);
         }
+    }
+
+    fn set_target_warmth(&mut self, level: u32) {
+        self.config.warmth = level;
+        self.config.save();
+        self.night.manual = None;
+        self.update_night_light();
     }
 
     fn manage_night(&mut self, state: Option<bool>) {
@@ -178,11 +190,11 @@ pub fn bind_settings(ui: &SettingsWindow) {
         });
     }
     ui.on_manage_night_toggled(|on| with_app(|a| a.manage_night(on.then_some(true))));
-    ui.on_warmth_set(|level| {
+    ui.on_warmth_set(|level| with_app(|a| a.set_target_warmth(level as u32)));
+    ui.on_schedule_night_toggled(|on| {
         with_app(|a| {
-            a.config.warmth = level as u32;
+            a.config.schedule_night = on;
             a.config.save();
-            a.night.manual = None;
             a.update_night_light();
         })
     });
@@ -196,6 +208,9 @@ pub fn bind_flyout(ui: &Flyout) {
     ui.on_night_toggled(|on| with_app(|a| a.manage_night(Some(on))));
     ui.on_warmth_set(|level| {
         with_app(|a| {
+            if !a.config.schedule_night {
+                return a.set_target_warmth(level as u32);
+            }
             a.night.manual = Some((now(), level as u32));
             a.update_night_light();
         })
@@ -217,6 +232,7 @@ mod tests {
     fn config() -> Config {
         Config {
             warmth: 60,
+            schedule_night: true,
             transition: 30,
             ..Default::default()
         }
@@ -297,6 +313,36 @@ mod tests {
         ui.set_night_on(false);
         assert_eq!(ui.get_flyout_height(), base + 44.);
         assert_eq!(ui.get_flyout_width(), 320.);
+    }
+
+    #[test]
+    fn manual_mode_cancels_the_fade_and_uses_the_saved_target() {
+        i_slint_backend_testing::init_no_event_loop();
+        crate::tests::start(&[]);
+        with_app(|a| {
+            a.config = config();
+            a.config.night_light = Some(true);
+            a.night.manual = Some((now(), 83));
+            a.update_night_light();
+            assert!(a.night.timer.running());
+
+            a.config.schedule_night = false;
+            a.update_night_light();
+            assert!(!a.night.timer.running());
+            assert!(!a.night.held);
+            assert_eq!(a.night.manual, None);
+            assert_eq!(a.night.level, 60);
+
+            a.config.night_light = Some(false);
+            a.update_night_light();
+            assert_eq!(a.night.level, 0);
+            a.config.night_light = Some(true);
+            a.update_night_light();
+            assert_eq!(a.night.level, 60);
+            a.config.schedule_night = true;
+            a.update_night_light();
+            assert!(a.night.timer.running());
+        });
     }
 
     #[test]

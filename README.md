@@ -63,12 +63,15 @@ licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Estima
 
 ## Night Light on KDE
 
-In **Settings → Schedule**, enable **Manage Night Light** and set the target warmth for
-all displays. Dimly fades to that target by sunset and back to neutral by sunrise, using
+In **Settings → General**, enable **Manage Night Light** and set the target warmth for
+all displays. To keep a constant warmth, turn off **Schedule Night Light** in
+**Settings → Schedule**. In manual mode, moving the tray slider saves the new target.
+
+Scheduling is on by default. Dimly fades to the target by sunset and back to neutral by sunrise, using
 the selected city and the same transition length as brightness. Without a city, the
 targets are 7 PM and 7 AM. Brightness scheduling can stay off.
 
-The tray slider changes warmth until the next fade. Click the highlighted percentage to
+With scheduling on, the tray slider changes warmth until the next fade. Click the highlighted percentage to
 resume immediately. The switch keeps Night Light off until you turn it back on.
 At 0% the display is neutral (6500 K). At 100% the target is 2000 K.
 
