@@ -273,6 +273,9 @@ export component Flyout inherits Window {
     in-out property <bool> night-on;
     in property <bool> night-held;
     in property <bool> night-error;
+    in property <bool> night-suspended;
+    property <string> night-status: night-error ? "KDE unavailable" : !night-on ? "Off"
+        : night-suspended ? "Paused by KDE" : "";
     in-out property <float> warmth;
     callback night-toggled(bool);
     callback warmth-set(int);
@@ -361,12 +364,14 @@ export component Flyout inherits Window {
                         color: Style.secondary;
                         vertical-alignment: center;
                     }
-                    if root.night-error: Text {
-                        text: "KDE unavailable";
-                        color: Style.error-text;
+                    if root.night-status != "": Text {
+                        text: root.night-status;
+                        color: root.night-error ? Style.error-text : Style.secondary;
+                        horizontal-stretch: 1;
+                        horizontal-alignment: right;
                         vertical-alignment: center;
                     }
-                    if !root.night-error && root.night-on: LevelSlider {
+                    if root.night-status == "": LevelSlider {
                         horizontal-stretch: 1;
                         track: 16px;
                         icon: false;
@@ -375,7 +380,7 @@ export component Flyout inherits Window {
                         value <=> root.warmth;
                         changed(v) => { root.warmth-set(v); }
                     }
-                    if !root.night-error && root.night-on && !root.night-held: Text {
+                    if root.night-status == "" && !root.night-held: Text {
                         width: 40px;
                         text: "\{round(root.warmth)}%";
                         color: Style.primary;
@@ -384,7 +389,7 @@ export component Flyout inherits Window {
                         horizontal-alignment: center;
                         vertical-alignment: center;
                     }
-                    if !root.night-error && root.night-on && root.night-held: Rectangle {
+                    if root.night-status == "" && root.night-held: Rectangle {
                         width: 40px;
                         background: Style.primary-container;
                         border-radius: 12px;
@@ -407,13 +412,6 @@ export component Flyout inherits Window {
                         resume-keys := ActionKeys {
                             activated => { root.resume-night(); }
                         }
-                    }
-                    if !root.night-error && !root.night-on: Text {
-                        text: "Off";
-                        color: Style.secondary;
-                        horizontal-stretch: 1;
-                        horizontal-alignment: right;
-                        vertical-alignment: center;
                     }
                 }
                 if presets.length > 0: HorizontalLayout {

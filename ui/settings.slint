@@ -383,6 +383,7 @@ export component SettingsWindow inherits Window {
     in property <bool> night-available;
     in-out property <bool> manage-night;
     in property <bool> night-error;
+    in property <bool> night-suspended;
     in property <bool> night-on;
     in property <int> warmth;
     callback manage-night-toggled(bool);
@@ -545,6 +546,7 @@ export component SettingsWindow inherits Window {
                     description: root.night-error ? "Couldn’t update KDE Night Light"
                         : !root.manage-night ? "Let Dimly control KDE Night Light while running"
                         : !root.night-on ? "Off in the tray. Turn it on there to apply warmth."
+                        : root.night-suspended ? "Paused by KDE or another app"
                         : root.schedule-night ? "Automatic · Change timing in Schedule"
                         : "Manual · Adjust warmth here or in the tray";
                     description-color: root.night-error ? Style.error-text : Style.secondary;

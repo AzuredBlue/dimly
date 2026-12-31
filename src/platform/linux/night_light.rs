@@ -1,11 +1,13 @@
 //! KWin's D-Bus preview expires and shows an OSD. Instead, use its constant
 //! mode and let KWin apply the tint. Keep the original keys across crashes.
 use super::{bus, config};
+use std::collections::HashMap;
 use std::io;
 use std::process::Command;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
+use zbus::zvariant::OwnedValue;
 
 const NIGHT: bus::Object = (
     "org.kde.KWin",
@@ -21,6 +23,7 @@ pub struct Controller {
 
 impl Controller {
     pub fn new() -> Self {
+        watch();
         let (tx, rx) = mpsc::channel();
         let worker = thread::spawn(move || {
             let mut session = Session::default();
@@ -138,6 +141,29 @@ fn settings(level: u32) -> [String; 3] {
     ]
 }
 
+// Only subscribe once Dimly is asked to manage Night Light. A lock may
+// belong to a game, a color-sensitive app or Plasma's own shortcut.
+fn watch() {
+    let properties = (NIGHT.0, NIGHT.1, "org.freedesktop.DBus.Properties");
+    bus::listen(bus::signal(properties, "PropertiesChanged"), |message| {
+        type Changes = (String, HashMap<String, OwnedValue>, Vec<String>);
+        if let Ok((interface, mut values, _)) = bus::read::<Changes>(&message)
+            && interface == NIGHT.2
+            && let Some(value) = values.remove("inhibited")
+            && let Ok(paused) = bool::try_from(value)
+        {
+            crate::night_light::suspended(paused);
+        }
+    });
+    bus::listen(bus::owner_changed(NIGHT.2), |message| {
+        if let Ok((_, _, owner)) = bus::read::<(String, String, String)>(&message)
+            && !owner.is_empty()
+        {
+            crate::with_app(crate::App::update_night_light);
+        }
+    });
+}
+
 pub fn available() -> bool {
     bus::get::<bool>(NIGHT, "available").unwrap_or(false)
 }
@@ -159,6 +185,8 @@ impl Session {
             if !available() {
                 return Err(io::Error::other("KWin Night Light unavailable"));
             }
+            let paused = bus::get::<bool>(NIGHT, "inhibited").unwrap_or(false);
+            crate::defer(move || crate::night_light::suspended(paused));
             self.expected = [read(KEYS[0])?, read(KEYS[1])?, read(KEYS[2])?];
             self.original = Some(backup(&self.expected)?);
         }

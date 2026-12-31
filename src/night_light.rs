@@ -16,6 +16,7 @@ pub struct NightLight {
     held: bool,
     level: u32,
     failed: bool,
+    suspended: bool,
     flyout: Weak<Flyout>,
     settings: Weak<SettingsWindow>,
 }
@@ -142,6 +143,7 @@ impl App {
             ui.set_night_held(night.held);
             ui.set_warmth(night.level as f32);
             ui.set_night_error(night.failed);
+            ui.set_night_suspended(night.suspended);
         }
         if let Some(ui) = night.settings.upgrade() {
             ui.set_manage_night(state.is_some());
@@ -149,6 +151,7 @@ impl App {
             ui.set_night_on(state == Some(true));
             ui.set_warmth(self.config.warmth as i32);
             ui.set_night_error(night.failed);
+            ui.set_night_suspended(night.suspended);
         }
     }
 
@@ -180,6 +183,13 @@ impl App {
             crate::flyout::reposition(crate::platform::tray::anchor());
         }
     }
+}
+
+pub fn suspended(paused: bool) {
+    with_app(|a| {
+        a.night.suspended = paused;
+        a.show_night();
+    });
 }
 
 pub fn report(failed: bool) {
