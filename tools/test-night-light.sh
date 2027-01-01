@@ -78,6 +78,22 @@ expect_target 3900
 unset DIMLY_CLOCK_SCALE DIMLY_JUMP
 export DIMLY_CLOCK=18:45
 
+# Drag to maximum warmth. Check the actual tint, since KWin can spend
+# two seconds catching up even after targetTemperature has changed.
+export DIMLY_CYCLES=1 DIMLY_HOVER_MS=30
+export DIMLY_HOVER=140,172d/150,172/160,172/170,172/180,172/190,172/200,172/210,172/220,172/230,172/240,172/250,172/260,172u
+start_dimly on auto 5150
+expect_target 2000
+sleep 0.8
+actual=$(busctl --user get-property org.kde.KWin /org/kde/KWin/NightLight org.kde.KWin.NightLight currentTemperature)
+if (( ${actual#u } > 2050 )); then
+    echo "Night Light still catching up after drag ($actual)" >&2
+    exit 1
+fi
+stop_dimly
+unset DIMLY_CYCLES DIMLY_HOVER_MS DIMLY_HOVER
+expect_target 3900
+
 # An interrupted session must retain the original preferences on restart.
 start_dimly on manual 3800
 kill -KILL "$app"

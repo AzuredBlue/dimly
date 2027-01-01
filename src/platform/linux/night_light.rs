@@ -1,12 +1,12 @@
-//! KWin's D-Bus preview expires and shows an OSD. Instead, use its constant
-//! mode and let KWin apply the tint. Keep the original keys across crashes.
+//! Preview slider changes over D-Bus. Commit the settled level in KWin's
+//! constant mode and keep the original keys across crashes.
 use super::{bus, config};
 use std::collections::HashMap;
 use std::io;
 use std::process::Command;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use zbus::zvariant::OwnedValue;
 
 const NIGHT: bus::Object = (
@@ -16,8 +16,13 @@ const NIGHT: bus::Object = (
 );
 const KEYS: [&str; 3] = ["NightTemperature", "Mode", "Active"];
 
+enum Change {
+    Set(Option<u32>),
+    Preview(u32),
+}
+
 pub struct Controller {
-    tx: Option<Sender<Option<u32>>>,
+    tx: Option<Sender<Change>>,
     worker: Option<JoinHandle<()>>,
 }
 
@@ -28,7 +33,35 @@ impl Controller {
         let worker = thread::spawn(move || {
             let mut session = Session::default();
             let mut failed = false;
-            while let Some(requested) = latest(&rx) {
+            let mut previewing = false;
+            let mut pending = None;
+            while let Some(mut change) = pending.take().or_else(|| rx.recv().ok()) {
+                // Don't replay stale pointer positions if KWin was busy.
+                for newer in rx.try_iter() {
+                    change = newer;
+                }
+                let requested = match change {
+                    Change::Set(level) => level,
+                    Change::Preview(level) => {
+                        if session.original.is_some()
+                            && bus::call(NIGHT, "preview", &temperature(level)).is_ok()
+                        {
+                            previewing = true;
+                        }
+                        // Sample continuous drags without restarting KWin's
+                        // animation on every pointer event.
+                        std::thread::sleep(Duration::from_millis(50));
+                        match rx.recv_timeout(Duration::from_millis(70)) {
+                            Ok(next) => {
+                                // Process this request along with any newer ones.
+                                pending = Some(next);
+                                continue;
+                            }
+                            Err(RecvTimeoutError::Disconnected) => break,
+                            Err(RecvTimeoutError::Timeout) => Some(level),
+                        }
+                    }
+                };
                 let result = session.apply(requested);
                 if let Err(error) = &result {
                     eprintln!("Night Light: {error}");
@@ -38,10 +71,24 @@ impl Controller {
                         eprintln!("Restoring Night Light: {error}");
                     }
                 }
+                if previewing {
+                    // Let KWin finish its fast adjustment before stopPreview
+                    // returns to the slower normal transition.
+                    if result.is_ok() && requested.is_some() {
+                        pending = rx.recv_timeout(Duration::from_millis(450)).ok();
+                    }
+                    if !matches!(pending, Some(Change::Preview(_))) {
+                        let _ = bus::call(NIGHT, "stopPreview", &());
+                        previewing = false;
+                    }
+                }
                 if failed != result.is_err() {
                     failed = result.is_err();
                     crate::defer(move || crate::night_light::report(failed));
                 }
+            }
+            if previewing {
+                let _ = bus::call(NIGHT, "stopPreview", &());
             }
             if let Err(error) = session.restore() {
                 eprintln!("Restoring Night Light: {error}");
@@ -54,7 +101,11 @@ impl Controller {
     }
 
     pub fn set(&self, level: Option<u32>) {
-        let _ = self.tx.as_ref().unwrap().send(level);
+        let _ = self.tx.as_ref().unwrap().send(Change::Set(level));
+    }
+
+    pub fn preview(&self, level: u32) {
+        let _ = self.tx.as_ref().unwrap().send(Change::Preview(level));
     }
 }
 
@@ -65,21 +116,6 @@ impl Drop for Controller {
             let _ = worker.join();
         }
     }
-}
-
-// A fixed window keeps the slider responsive throughout a long drag. A
-// disconnected channel means quit, so skip pending writes and restore now.
-fn latest<T>(rx: &mpsc::Receiver<T>) -> Option<T> {
-    let mut value = rx.recv().ok()?;
-    let until = Instant::now() + Duration::from_millis(100);
-    while let Some(left) = until.checked_duration_since(Instant::now()) {
-        match rx.recv_timeout(left) {
-            Ok(newer) => value = newer,
-            Err(RecvTimeoutError::Disconnected) => return None,
-            Err(RecvTimeoutError::Timeout) => break,
-        }
-    }
-    Some(value)
 }
 
 fn tool(program: &str, key: &str) -> Command {
@@ -133,9 +169,13 @@ fn backup(current: &Values) -> io::Result<Values> {
     Ok(current.clone())
 }
 
+fn temperature(level: u32) -> u32 {
+    6500 - 45 * level
+}
+
 fn settings(level: u32) -> [String; 3] {
     [
-        (6500 - 45 * level).to_string(),
+        temperature(level).to_string(),
         "Constant".into(),
         (level != 0).to_string(),
     ]

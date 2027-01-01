@@ -95,7 +95,12 @@ fn plan(config: &Config, t: i64, manual: Option<(i64, u32)>) -> Plan {
 
 impl App {
     pub fn update_night_light(&mut self) {
+        self.apply_night_light(false);
+    }
+
+    fn apply_night_light(&mut self, interactive: bool) {
         let night = &mut self.night;
+        let previous = night.level;
         night.timer.stop();
         let on = self.config.night_light;
         if on == Some(true) && self.config.schedule_night {
@@ -126,10 +131,14 @@ impl App {
         #[cfg(not(feature = "trace"))]
         let fake = false;
         if !cfg!(test) && !fake && (on.is_some() || night.controller.is_some()) {
-            night
-                .controller
-                .get_or_insert_with(Controller::new)
-                .set(on.map(|_| night.level));
+            let controller = night.controller.get_or_insert_with(Controller::new);
+            if interactive && on == Some(true) && !night.suspended {
+                if previous != night.level {
+                    controller.preview(night.level);
+                }
+            } else {
+                controller.set(on.map(|_| night.level));
+            }
         }
         self.show_night();
     }
@@ -164,7 +173,7 @@ impl App {
                 with_app(|a| a.config.save());
             });
         self.night.manual = None;
-        self.update_night_light();
+        self.apply_night_light(true);
     }
 
     pub fn flush_warmth(&self) {
@@ -236,7 +245,7 @@ pub fn bind_flyout(ui: &Flyout) {
                 return a.set_target_warmth(level as u32);
             }
             a.night.manual = Some((now(), level as u32));
-            a.update_night_light();
+            a.apply_night_light(true);
         })
     });
     ui.on_resume_night(|| {
