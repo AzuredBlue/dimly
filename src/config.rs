@@ -16,7 +16,7 @@ pub struct Config {
     pub idle_minutes: u32,
     pub idle_level: u32,
     pub city: Option<crate::solar::City>,
-    /// None leaves KDE alone. Some(false) keeps the tray control but switches the tint off.
+    /// None leaves the system settings alone. Some(false) keeps the tray control but switches the tint off.
     pub night_light: Option<bool>,
     pub warmth: u32,
     pub schedule_night: bool,

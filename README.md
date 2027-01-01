@@ -61,7 +61,7 @@ The city list is a filtered, rounded extract of [GeoNames cities15000](https://d
 licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Estimates use
 [NOAA's solar equations](https://gml.noaa.gov/grad/solcalc/solareqns.PDF).
 
-## Night Light on KDE
+## Night Light
 
 In **Settings → General**, enable **Manage Night Light** and set the target warmth for
 all displays. To keep a constant warmth, turn off **Schedule Night Light** in
@@ -77,7 +77,16 @@ you turn it back on. KDE may show “Color Temperature Preview” while you drag
 slider. Scheduled fades run without this message.
 At 0% the display is neutral (6500 K). At 100% the target is 2000 K.
 
-Dimly uses KWin’s constant mode while managing Night Light. Turning off **Manage Night Light**
+On **Windows 11**, support is experimental. Dimly uses the undocumented Windows
+Night Light settings through [win-nightlight-lib](https://crates.io/crates/win-nightlight-lib).
+If the control is missing, adjust the strength once in Windows Settings → System →
+Display → Night light and reopen Dimly’s settings. Dimly hides the control if it
+cannot read a usable state and a restorable temperature. While managing Night Light,
+Dimly pauses the Windows schedule. Turning off management or quitting normally
+restores the previous settings. After a crash, restart Dimly and turn off management
+to restore them from `%APPDATA%\Dimly\night-light.backup`.
+
+On **KDE**, Dimly uses KWin’s constant mode while managing Night Light. Turning off **Manage Night Light**
 or quitting normally restores the previous KDE settings. After a crash, restart Dimly
 and turn off management to restore them. The original values are saved in
 `~/.config/dimly/night-light.backup` while Dimly has control.

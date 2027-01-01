@@ -76,7 +76,7 @@ fn plan(config: &Config, t: i64, manual: Option<(i64, u32)>) -> Plan {
             manual,
         };
     }
-    // Wake once per percentage point. KWin smooths each change in temperature.
+    // Wake once per percentage point.
     let steps = i64::from(from.abs_diff(to));
     let done = (t - start) * steps / (end - start);
     let level = if to > from {
@@ -176,7 +176,9 @@ impl App {
         self.apply_night_light(true);
     }
 
-    pub fn flush_warmth(&self) {
+    pub fn finish_night_light(&mut self) {
+        // WM_ENDSESSION may be the last chance to restore the system settings.
+        self.night.controller.take();
         if self.night.save_timer.running() {
             self.night.save_timer.stop();
             self.config.save();
@@ -194,6 +196,7 @@ impl App {
     }
 }
 
+#[cfg(target_os = "linux")]
 pub fn suspended(paused: bool) {
     with_app(|a| {
         a.night.suspended = paused;

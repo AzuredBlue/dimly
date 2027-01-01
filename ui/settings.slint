@@ -543,8 +543,9 @@ export component SettingsWindow inherits Window {
                 Setting {
                     icon: "\u{E706}";
                     title: "Manage Night Light";
-                    description: root.night-error ? "Couldn’t update KDE Night Light"
-                        : !root.manage-night ? "Let Dimly control KDE Night Light while running"
+                    description: root.night-error ? "Couldn’t update Night Light"
+                        : !root.manage-night ? (Style.linux ? "Let Dimly control KDE Night Light while running"
+                            : "Control Windows Night Light while running (experimental)")
                         : !root.night-on ? "Off in the tray. Turn it on there to apply warmth."
                         : root.night-suspended ? "Paused by KDE or another app"
                         : root.schedule-night ? "Automatic · Change timing in Schedule"

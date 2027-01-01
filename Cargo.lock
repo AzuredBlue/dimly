@@ -808,6 +808,7 @@ dependencies = [
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-plasma",
+ "win-nightlight-lib",
  "windows 0.101.0",
  "xkbcommon-dl",
  "zbus",
@@ -4870,6 +4871,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "win-nightlight-lib"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eabe13ecd582621ad50cf0a64530527ef39c01899ce47b384713dcadafd1acfd"
+dependencies = [
+ "thiserror 2.0.21",
+ "windows-registry",
+ "windows-result 0.101.0",
+]
+
+[[package]]
 name = "windows"
 version = "0.62.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5050,6 +5062,17 @@ checksum = "f0a017bb8eab108f37103deaa4eaad24ce324c30c6f72628a59250be24c87466"
 dependencies = [
  "windows-core 0.101.0",
  "windows-time",
+]
+
+[[package]]
+name = "windows-registry"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "12fbe4d85e19fcacc2735a3585205c4fb144b6a434db14d4c17919f2caca2ae7"
+dependencies = [
+ "windows-link 0.101.0",
+ "windows-result 0.101.0",
+ "windows-strings 0.101.0",
 ]
 
 [[package]]

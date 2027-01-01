@@ -274,7 +274,7 @@ export component Flyout inherits Window {
     in property <bool> night-held;
     in property <bool> night-error;
     in property <bool> night-suspended;
-    property <string> night-status: night-error ? "KDE unavailable" : !night-on ? "Off"
+    property <string> night-status: night-error ? (Style.linux ? "KDE unavailable" : "Unavailable") : !night-on ? "Off"
         : night-suspended ? "Paused by KDE" : "";
     in-out property <float> warmth;
     callback night-toggled(bool);
