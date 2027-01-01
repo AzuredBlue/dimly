@@ -1,12 +1,15 @@
 //! Windows has no public Night Light setter. Only manage existing, decodable
 //! CloudStore values. Keep registry work and Explorer's preview delay off the UI.
-use super::config;
+use super::{config, time};
+use crate::schedule::{DAY, MINUTE};
 use std::fs;
 use std::io;
 use std::sync::mpsc::{self, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
-use win_nightlight_lib::{ColorTemperature, ErrorKind, Nightlight, Schedule, ScheduleKind};
+use win_nightlight_lib::{
+    ColorTemperature, ErrorKind, Nightlight, Schedule, ScheduleKind, TimeOfDay,
+};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -87,6 +90,22 @@ pub fn available() -> bool {
     Values::read(&Nightlight::new()).is_ok()
 }
 
+// A Windows manual override lasts until the next native transition. Keep it
+// if Dimly ran only briefly, even if it disagrees with the schedule.
+fn restore_active(original: bool, since: i64, now: i64, start: TimeOfDay, end: TimeOfDay) -> bool {
+    let crossed = |t: TimeOfDay| {
+        let offset = (60 * i64::from(t.hour()) + i64::from(t.minute())) * MINUTE;
+        (now - offset).div_euclid(DAY) > (since - offset).div_euclid(DAY)
+    };
+    if start == end || !(crossed(start) || crossed(end)) {
+        return original;
+    }
+    let minutes = now.rem_euclid(DAY) / MINUTE;
+    TimeOfDay::new((minutes / 60) as u8, (minutes % 60) as u8)
+        .unwrap()
+        .is_within(start, end)
+}
+
 struct Session {
     api: Nightlight,
     saved: Option<(Values, Values)>,
@@ -95,34 +114,66 @@ struct Session {
 
 impl Session {
     fn apply(&mut self, level: Option<u32>) -> Result<()> {
-        if level.is_none() && self.saved.is_none() {
-            return Ok(());
-        }
-        if self.cleanup_preview {
+        let dir = config::dir();
+        let path = dir.join("night-light.backup");
+        let backup = if self.saved.is_none() {
+            match fs::read(&path) {
+                Ok(data) => Some(Values::decode(&data)?),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                    if level.is_none() {
+                        return Ok(());
+                    }
+                    None
+                }
+                Err(e) => return Err(e.into()),
+            }
+        } else {
+            None
+        };
+        // A crash can strand the preview flag. Never clear another app's
+        // preview on first use without a valid recovery file.
+        if self.cleanup_preview || (backup.is_some() && self.api.read_settings()?.is_previewing()) {
             self.api.end_preview()?;
             self.cleanup_preview = false;
         }
         let current = Values::read(&self.api)?;
-        let dir = config::dir();
-        let path = dir.join("night-light.backup");
         if self.saved.is_none() {
-            let original = match fs::read(&path) {
-                Ok(data) => Values::decode(&data)?,
-                Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                    fs::create_dir_all(&dir)?;
-                    let tmp = path.with_extension("tmp");
-                    fs::write(&tmp, current.encode())?;
-                    fs::rename(tmp, &path)?;
-                    current
-                }
-                Err(e) => return Err(e.into()),
-            };
-            self.saved = Some((original, current));
+            if backup.is_none() {
+                fs::create_dir_all(&dir)?;
+                let tmp = path.with_extension("tmp");
+                fs::write(&tmp, current.encode())?;
+                fs::rename(tmp, &path)?;
+            }
+            self.saved = Some((backup.unwrap_or(current), current));
         }
         let (original, last) = self.saved.as_mut().unwrap();
         let target = match level {
             Some(level) => current.target(level),
-            None => current.restore(*original, *last),
+            None => {
+                let mut target = current.restore(*original, *last);
+                if target.scheduled
+                    && current.scheduled == last.scheduled
+                    && current.active == last.active
+                {
+                    let settings = self.api.read_settings()?;
+                    let (start, end) = match settings.schedule_kind() {
+                        ScheduleKind::SunsetToSunrise => (settings.sunset(), settings.sunrise()),
+                        ScheduleKind::SetHours => {
+                            (settings.schedule_start(), settings.schedule_end())
+                        }
+                    };
+                    // The backup is written once, before the first change, and survives restarts.
+                    let stamp = path
+                        .metadata()?
+                        .modified()?
+                        .duration_since(std::time::UNIX_EPOCH)?;
+                    if let Some(since) = time::to_local(stamp.as_millis() as i64) {
+                        target.active =
+                            restore_active(original.active, since, time::now(), start, end);
+                    }
+                }
+                target
+            }
         };
         // Track successful writes individually so a failure halfway through
         // can still give the schedule and temperature back to Windows.
@@ -245,6 +296,20 @@ mod tests {
             scheduled: true,
             active: false,
         }
+    }
+
+    #[test]
+    fn native_transitions_expire_manual_overrides_even_across_midnight() {
+        let start = TimeOfDay::new(21, 0).unwrap();
+        let end = TimeOfDay::new(7, 0).unwrap();
+        let hour = 60 * MINUTE;
+        let active = |on, from, to| restore_active(on, from * hour, to * hour, start, end);
+        assert!(active(false, 15, 21));
+        assert!(active(false, 15, 26));
+        assert!(!active(true, 23, 31));
+        assert!(!active(false, 22, 26));
+        assert!(active(true, 10, 11));
+        assert!(!active(true, 10, 58));
     }
 
     #[test]

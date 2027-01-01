@@ -10,6 +10,8 @@ use std::time::Duration;
 #[derive(Default)]
 pub struct NightLight {
     timer: Timer,
+    finished: bool,
+    checked_backup: bool,
     save_timer: Timer,
     controller: Option<Controller>,
     manual: Option<(i64, u32)>,
@@ -100,6 +102,9 @@ impl App {
 
     fn apply_night_light(&mut self, interactive: bool) {
         let night = &mut self.night;
+        if night.finished {
+            return;
+        }
         let previous = night.level;
         night.timer.stop();
         let on = self.config.night_light;
@@ -130,7 +135,15 @@ impl App {
         let fake = std::env::var_os("DIMLY_FAKE_DISPLAYS").is_some();
         #[cfg(not(feature = "trace"))]
         let fake = false;
-        if !cfg!(test) && !fake && (on.is_some() || night.controller.is_some()) {
+        let enabled = !cfg!(test) && !fake;
+        let recover = enabled
+            && on.is_none()
+            && !night.checked_backup
+            && crate::platform::config::dir()
+                .join("night-light.backup")
+                .is_file();
+        night.checked_backup = true;
+        if enabled && (on.is_some() || night.controller.is_some() || recover) {
             let controller = night.controller.get_or_insert_with(Controller::new);
             if interactive && on == Some(true) && !night.suspended {
                 if previous != night.level {
@@ -178,6 +191,8 @@ impl App {
 
     pub fn finish_night_light(&mut self) {
         // WM_ENDSESSION may be the last chance to restore the system settings.
+        self.night.finished = true;
+        self.night.timer.stop();
         self.night.controller.take();
         if self.night.save_timer.running() {
             self.night.save_timer.stop();
@@ -433,6 +448,21 @@ mod tests {
             assert!(a.night.timer.running());
             assert!(a.night.held);
             assert_eq!(a.night.level, 83);
+        });
+    }
+
+    #[test]
+    fn queued_clock_change_cannot_restart_a_fade_after_sign_out() {
+        i_slint_backend_testing::init_no_event_loop();
+        crate::tests::start(&[]);
+        with_app(|a| {
+            a.config = config();
+            a.config.night_light = Some(true);
+            a.update_night_light();
+            assert!(a.night.timer.running());
+            a.finish_night_light();
+            a.reschedule_all();
+            assert!(!a.night.timer.running());
         });
     }
 

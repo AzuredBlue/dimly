@@ -105,6 +105,17 @@ stop_dimly
 expect_target 3900
 grep -qx 'Mode=DarkLight' .config/kwinrc
 
+# Management was turned off before Dimly could restore the backup.
+start_dimly on manual 3800
+kill -KILL "$app"
+wait "$app" 2>/dev/null || true
+: > .config/dimly/settings.txt
+"$DIMLY" &
+app=$!
+expect_target 3900
+stop_dimly
+grep -qx 'Mode=DarkLight' .config/kwinrc
+
 # An edit made in KDE while Dimly is open must survive shutdown.
 start_dimly on manual 3800
 kwriteconfig6 --file kwinrc --group NightColor --key NightTemperature --notify 3350

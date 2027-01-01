@@ -199,7 +199,13 @@ fn watch() {
         if let Ok((_, _, owner)) = bus::read::<(String, String, String)>(&message)
             && !owner.is_empty()
         {
-            crate::with_app(crate::App::update_night_light);
+            std::thread::spawn(|| {
+                let paused = bus::get::<bool>(NIGHT, "inhibited").unwrap_or(false);
+                crate::defer(move || {
+                    crate::night_light::suspended(paused);
+                    crate::with_app(crate::App::update_night_light);
+                });
+            });
         }
     });
 }
@@ -234,11 +240,18 @@ impl Session {
     }
 
     fn restore(&mut self) -> io::Result<()> {
-        let Some(original) = self.original.clone() else {
-            return Ok(());
-        };
+        let path = config::dir().join("night-light.backup");
+        if self.original.is_none() {
+            if !path.try_exists()? {
+                return Ok(());
+            }
+            let original = parse_backup(&std::fs::read_to_string(&path)?)?;
+            self.expected = [read(KEYS[0])?, read(KEYS[1])?, read(KEYS[2])?];
+            self.original = Some(original);
+        }
+        let original = self.original.clone().unwrap();
         self.update(original, true, read, write)?;
-        std::fs::remove_file(config::dir().join("night-light.backup"))?;
+        std::fs::remove_file(path)?;
         self.original = None;
         Ok(())
     }
