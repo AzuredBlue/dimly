@@ -89,6 +89,7 @@ pub fn bind(ui: &SettingsWindow) {
         with_app(|a| {
             a.config.city = city;
             a.config.save();
+            a.update_night_light();
             a.schedule_changed();
         });
     });

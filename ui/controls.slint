@@ -22,7 +22,7 @@ component FocusRing {
 }
 
 /// Space or Return, for a control that has the keyboard.
-component ActionKeys inherits FocusScope {
+export component ActionKeys inherits FocusScope {
     callback activated();
     x: 0;
     width: 0;
@@ -217,6 +217,7 @@ component WheelArea inherits TouchArea {
 
 /// A brightness slider; the mouse wheel steps it by `step`.
 export component LevelSlider {
+    in property <string> label;
     in property <bool> enabled: true;
     in property <int> step: 2;
     in property <length> track: 40px;
@@ -232,6 +233,7 @@ export component LevelSlider {
             root.changed(root.value);
         }
         ExpressiveSlider {
+            accessible-label: root.label;
             width: 100%;
             height: 100%;
             enabled: root.enabled;
@@ -311,7 +313,8 @@ export component RowIcon {
 export component Toggle {
     in-out property <bool> checked;
     callback toggled;
-    min-width: 52px;
+    in property <bool> compact;
+    min-width: compact ? 34px : 52px;
     min-height: 32px;
     horizontal-stretch: 0;
     vertical-stretch: 0;
@@ -328,17 +331,19 @@ export component Toggle {
 
     track := Rectangle {
         y: (parent.height - self.height) / 2;
-        width: 52px;
-        height: 32px;
-        border-radius: 16px;
+        width: root.min-width;
+        height: root.compact ? 20px : 32px;
+        border-radius: self.height / 2;
         background: root.checked ? Style.primary : Style.surface-highest;
-        border-width: root.checked ? 0 : 2px;
+        border-width: root.checked ? 0 : root.compact ? 1px : 2px;
         border-color: Style.outline;
         animate background { duration: 150ms; easing: ease; }
-        if fs.has-focus: FocusRing { radius: 16px; }
+        if fs.has-focus: FocusRing { radius: track.border-radius; }
         Rectangle {
-            property <length> size: ta.pressed ? 28px : root.checked ? 24px : 16px;
-            x: (root.checked ? 36px : 16px) - self.size / 2;
+            property <length> size: root.compact
+                ? (ta.pressed ? 18px : root.checked ? 16px : 12px)
+                : (ta.pressed ? 28px : root.checked ? 24px : 16px);
+            x: (root.checked ? track.width - track.border-radius : track.border-radius) - self.size / 2;
             y: (parent.height - self.size) / 2;
             width: self.size;
             height: self.size;
@@ -350,7 +355,7 @@ export component Toggle {
             animate background { duration: 150ms; easing: ease; }
             Icon {
                 text: "\u{E73E}";
-                font-size: 14px;
+                font-size: root.compact ? 10px : 14px;
                 color: Style.on-primary-container;
                 opacity: root.checked ? 1 : 0;
                 animate opacity { duration: 150ms; easing: ease; }

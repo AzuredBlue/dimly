@@ -7,6 +7,7 @@ pub mod fonts;
 pub mod hotkeys;
 mod hotplug;
 pub mod idle;
+pub mod night_light;
 pub mod time;
 pub mod tray;
 pub mod window;
@@ -377,12 +378,15 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
         WM_DISPLAYCHANGE | WM_DEVICECHANGE | WM_POWERBROADCAST if hotplug::changed(msg, wp, lp) => {
             #[cfg(feature = "trace")]
             crate::trace::event(&format!("display change {msg:#x}"));
+            if msg == WM_POWERBROADCAST && wp.0 as u32 == PBT_APMRESUMEAUTOMATIC {
+                defer(|| with_app(App::update_night_light));
+            }
             crate::display_changed();
         }
         // Signing out or shutting down: Windows can end the process once this returns.
         WM_ENDSESSION if wp.0 != 0 => crate::release(),
         // Deferred: it can arrive while the app is borrowed.
-        WM_TIMECHANGE => defer(|| with_app(App::reschedule)),
+        WM_TIMECHANGE => defer(|| with_app(App::reschedule_all)),
         WM_DWMCOLORIZATIONCOLORCHANGED => defer(restyle),
         WM_SETTINGCHANGE if tray::is_theme_change(lp) => {
             defer(restyle);

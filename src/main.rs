@@ -7,6 +7,7 @@ mod display;
 mod flyout;
 mod hotkeys;
 mod idle;
+mod night_light;
 mod osd;
 mod platform;
 mod schedule;
@@ -99,6 +100,7 @@ struct App {
     app_hold: Option<(String, u32)>,
     closed_at: Option<Instant>,
     schedule: schedule::Scheduler,
+    night: night_light::NightLight,
     idle: idle::Idle,
     /// A command line change waiting for the first reads.
     pending: Option<cli::Pending>,
@@ -809,6 +811,7 @@ fn defer(f: impl FnOnce() + Send + 'static) {
 /// Before the process ends: `App::release`, giving the displays a moment to change.
 fn release() {
     with_app(|a| {
+        a.finish_night_light();
         if a.release() {
             let until = Instant::now() + Duration::from_secs(1);
             while Instant::now() < until && a.entries.iter().any(|e| e.worker.busy_for().is_some())

@@ -31,6 +31,7 @@ mod ddc;
 pub mod fonts;
 pub mod hotkeys;
 pub mod idle;
+pub mod night_light;
 mod outputs;
 pub mod time;
 pub mod tray;
@@ -172,19 +173,21 @@ pub fn listen() {
     brightness::watch();
     watch_accent();
     hotkeys::watch();
-    time::watch(|| with_app(App::reschedule));
+    time::watch(|| with_app(App::reschedule_all));
     // Share one socket and executor between both system services.
     let system = zbus::blocking::Connection::system();
     bus::listen_on(
         system.clone(),
         bus::signal(TIME_ZONE, "PropertiesChanged"),
-        |_| with_app(App::reschedule),
+        |_| with_app(App::reschedule_all),
     );
     bus::listen_on(system, bus::signal(LOGIN, "PrepareForSleep"), |message| {
         // False after waking.
         if let Ok(false) = bus::read(&message) {
             #[cfg(feature = "trace")]
             crate::trace::event("wake");
+            // Warmth is global. It need not wait for DDC enumeration.
+            with_app(App::update_night_light);
             crate::display_changed();
         }
     });

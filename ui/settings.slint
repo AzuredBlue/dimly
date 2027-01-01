@@ -129,6 +129,8 @@ component ShortcutSetting inherits Setting {
 component ControlSetting inherits VerticalLayout {
     in property <string> title;
     in property <int> value;
+    // Dragging assigns the slider value locally. Keep following changes from the tray.
+    changed value => { slider.value = root.value; }
     callback changed(int);
     Divider { }
     SubSetting {
@@ -378,6 +380,16 @@ export component SettingsWindow inherits Window {
     in property <[string]> matches;
     callback search-city(string);
     callback choose-city(string);
+    in property <bool> night-available;
+    in-out property <bool> manage-night;
+    in property <bool> night-error;
+    in property <bool> night-suspended;
+    in property <bool> night-on;
+    in property <int> warmth;
+    callback manage-night-toggled(bool);
+    in-out property <bool> schedule-night;
+    callback schedule-night-toggled(bool);
+    callback warmth-set(int);
     in-out property <bool> schedule-on;
     in-out property <int> transition;
     in property <[string]> times;
@@ -525,6 +537,29 @@ export component SettingsWindow inherits Window {
                         checked <=> root.autostart;
                         toggled => { root.autostart-toggled(self.checked); }
                     }
+                }
+            }
+            if root.night-available: Card {
+                Setting {
+                    icon: "\u{E706}";
+                    title: "Manage Night Light";
+                    description: root.night-error ? "Couldn’t update Night Light"
+                        : !root.manage-night ? (Style.linux ? "Let Dimly control KDE Night Light while running"
+                            : "Control Windows Night Light while running (experimental)")
+                        : !root.night-on ? "Off in the tray. Turn it on there to apply warmth."
+                        : root.night-suspended ? "Paused by KDE or another app"
+                        : root.schedule-night ? "Automatic · Change timing in Schedule"
+                        : "Manual · Adjust warmth here or in the tray";
+                    description-color: root.night-error ? Style.error-text : Style.secondary;
+                    Toggle {
+                        checked <=> root.manage-night;
+                        toggled => { root.manage-night-toggled(self.checked); }
+                    }
+                }
+                if root.manage-night: ControlSetting {
+                    title: "Target warmth";
+                    value: root.warmth;
+                    changed(v) => { root.warmth-set(v); }
                 }
             }
             if root.linkable: Card {
@@ -675,16 +710,28 @@ export component SettingsWindow inherits Window {
             Card {
                 Setting {
                     icon: "\u{E823}";
-                    title: "Use schedule";
+                    title: root.night-available ? "Schedule brightness" : "Use schedule";
                     Toggle {
                         checked <=> root.schedule-on;
                         toggled => { root.schedule-toggled(self.checked); }
                     }
                 }
+                if root.manage-night: Divider { }
+                if root.manage-night: Setting {
+                    icon: "\u{E706}";
+                    title: "Schedule Night Light";
+                    description: !root.schedule-night ? "Use the warmth set in General"
+                        : root.city == "" ? "Warm by 7 PM, neutral by 7 AM"
+                        : "Warm by sunset, neutral by sunrise";
+                    Toggle {
+                        checked <=> root.schedule-night;
+                        toggled => { root.schedule-night-toggled(self.checked); }
+                    }
+                }
                 Divider { }
                 SubSetting {
                     title: "Transition";
-                    description: "Each brightness is reached by its time";
+                    description: root.manage-night && root.schedule-night ? "Applies to brightness and Night Light" : "Each brightness is reached by its time";
                     VerticalLayout {
                         alignment: center;
                         Dropdown {
@@ -728,7 +775,7 @@ export component SettingsWindow inherits Window {
                 padding-top: 8px;
                 padding-bottom: 4px;
                 Heading {
-                    text: "Times";
+                    text: root.night-available ? "Brightness times" : "Times";
                     vertical-alignment: center;
                     horizontal-stretch: 1;
                 }

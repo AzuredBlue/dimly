@@ -106,8 +106,16 @@ impl App {
         self.catch_up(CATCH_UP);
     }
 
+    /// A clock or transition change affects both schedules. Changes to
+    /// individual brightness points should leave the warmth timer alone.
+    pub fn reschedule_all(&mut self) {
+        self.update_night_light();
+        self.reschedule();
+    }
+
     /// Like `reschedule`, but gets back to the schedule within seconds.
     pub fn resync(&mut self) {
+        self.update_night_light();
         self.catch_up(RESYNC);
     }
 
@@ -445,6 +453,7 @@ impl App {
 /// Fills the schedule section of the settings window and handles its changes.
 pub fn bind(ui: &SettingsWindow) {
     crate::solar::bind(ui);
+    crate::night_light::bind_settings(ui);
     let mut times: Vec<SharedString> = (0..48)
         .map(|s| {
             let (h, m) = (s / 2, s % 2 * 30);
@@ -476,7 +485,7 @@ pub fn bind(ui: &SettingsWindow) {
         with_app(|a| {
             a.config.transition = TRANSITIONS[i as usize];
             a.config.save();
-            a.reschedule();
+            a.reschedule_all();
         })
     });
     ui.on_time_added(|| with_app(App::add_time));

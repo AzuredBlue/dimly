@@ -8,6 +8,7 @@ license = "MIT"
 slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "renderer-skia-software", "unstable-winit-030"] }
 
 [target.'cfg(windows)'.dependencies]
+win-nightlight-lib = "=0.6.0"
 slint = { version = "=1.19.1", default-features = false, features = ["backend-winit"] }
 windows = { version = "0.101", features = [
     "Media_Control",

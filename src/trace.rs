@@ -222,7 +222,7 @@ pub fn hooks() {
             log("clock jump");
             let now = clock().unwrap_or(0);
             CLOCK_BASE.fetch_add(to - now % 86_400_000, Ordering::Relaxed);
-            crate::with_app(crate::App::reschedule);
+            crate::with_app(crate::App::reschedule_all);
         });
     }
 }
@@ -288,36 +288,42 @@ pub fn shown(start: Instant, ui: Weak<Flyout>) {
                 crate::toggle_panel(row)
             });
         }
-        // DIMLY_HOVER=x,y/x,yc moves the pointer through logical points, 400 ms apart, clicking
-        // where a point ends in c.
-        let hover: Vec<(slint::LogicalPosition, bool)> = std::env::var("DIMLY_HOVER")
+        // DIMLY_HOVER=x,y/x,yc moves through logical points. Suffixes
+        // d, u and c press, release and click the left mouse button.
+        let interval = std::env::var("DIMLY_HOVER_MS")
+            .ok()
+            .and_then(|v| v.parse::<u64>().ok())
+            .unwrap_or(400);
+        let hover: Vec<(slint::LogicalPosition, char)> = std::env::var("DIMLY_HOVER")
             .unwrap_or_default()
             .split('/')
             .filter_map(|p| {
-                let click = p.ends_with('c');
-                let (x, y) = p.trim_end_matches('c').split_once(',')?;
+                let action = p.chars().last()?;
+                let (x, y) = p.trim_end_matches(['c', 'd', 'u']).split_once(',')?;
                 let position = slint::LogicalPosition::new(x.parse().ok()?, y.parse().ok()?);
-                Some((position, click))
+                Some((position, action))
             })
             .collect();
-        for (n, &(position, click)) in hover.iter().enumerate() {
+        for (n, &(position, action)) in hover.iter().enumerate() {
             let ui = flyout.as_weak();
-            Timer::single_shot(Duration::from_millis(n as u64 * 400), move || {
+            Timer::single_shot(Duration::from_millis(n as u64 * interval), move || {
                 use slint::platform::{PointerEventButton, WindowEvent};
                 let Some(flyout) = ui.upgrade() else { return };
                 let window = flyout.window();
                 window.dispatch_event(WindowEvent::PointerMoved { position });
-                if click {
-                    let button = PointerEventButton::Left;
+                let button = PointerEventButton::Left;
+                if matches!(action, 'c' | 'd') {
                     window.dispatch_event(WindowEvent::PointerPressed { position, button });
+                }
+                if matches!(action, 'c' | 'u') {
                     window.dispatch_event(WindowEvent::PointerReleased { position, button });
                 }
-                log(&format!("hover {},{} {click}", position.x, position.y));
+                log(&format!("hover {},{} {action}", position.x, position.y));
             });
         }
         let mut delay = Duration::from_millis(if expand.is_some() { after + 500 } else { 0 });
         if !hover.is_empty() {
-            delay = delay.max(Duration::from_millis(hover.len() as u64 * 400 + 700));
+            delay = delay.max(Duration::from_millis(hover.len() as u64 * interval + 700));
         }
         let ui = flyout.as_weak();
         Timer::single_shot(delay, move || {

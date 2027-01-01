@@ -1,5 +1,5 @@
 import { Style } from "style.slint";
-import { Icon, LevelSlider, PushButton, Segmented, SettingsButton, ValueSlider } from "controls.slint";
+import { ActionKeys, Icon, LevelSlider, PushButton, Segmented, SettingsButton, Toggle, ValueSlider } from "controls.slint";
 
 export struct Row {
     name: string,
@@ -269,6 +269,17 @@ component Bar inherits Rectangle {
 
 export component Flyout inherits Window {
     default-font-family: "Google Sans Flex";
+    in property <bool> manage-night;
+    in-out property <bool> night-on;
+    in property <bool> night-held;
+    in property <bool> night-error;
+    in property <bool> night-suspended;
+    property <string> night-status: night-error ? (Style.linux ? "KDE unavailable" : "Unavailable") : !night-on ? "Off"
+        : night-suspended ? "Paused by KDE" : "";
+    in-out property <float> warmth;
+    callback night-toggled(bool);
+    callback warmth-set(int);
+    callback resume-night();
     in property <[Row]> rows;
     in property <int> step: 2;
     in property <[int]> presets;
@@ -288,6 +299,7 @@ export component Flyout inherits Window {
     // Fixed so the size is known before the window exists and it can be created in place.
     out property <length> flyout-width: 320px;
     out property <length> flyout-height: 2 * Style.pad + row-count * Style.row-height + (row-count - 1) * Style.row-gap + Style.bar-height
+        + (manage-night ? Style.row-gap + 32px : 0)
         + (presets.length > 0 ? Style.row-gap + Style.preset-height : 0)
         + (expanded >= 0 ? Style.row-gap + Style.panel-height : 0);
     no-frame: true;
@@ -337,6 +349,71 @@ export component Flyout inherits Window {
                     color: Style.secondary;
                     horizontal-alignment: center;
                     vertical-alignment: center;
+                }
+                if root.manage-night: HorizontalLayout {
+                    height: 32px;
+                    spacing: 6px;
+                    Toggle {
+                        compact: true;
+                        accessible-label: "Night Light";
+                        checked <=> root.night-on;
+                        toggled => { root.night-toggled(self.checked); }
+                    }
+                    Text {
+                        horizontal-stretch: 0;
+                        text: "Night Light";
+                        color: Style.secondary;
+                        vertical-alignment: center;
+                    }
+                    if root.night-status != "": Text {
+                        text: root.night-status;
+                        color: root.night-error ? Style.error-text : Style.secondary;
+                        horizontal-stretch: 1;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+                    if root.night-status == "": LevelSlider {
+                        horizontal-stretch: 1;
+                        track: 20px;
+                        icon: false;
+                        step: root.step;
+                        label: "Warmth";
+                        value <=> root.warmth;
+                        changed(v) => { root.warmth-set(v); }
+                    }
+                    if root.night-status == "" && !root.night-held: Text {
+                        width: 40px;
+                        text: "\{round(root.warmth)}%";
+                        color: Style.primary;
+                        font-size: 13px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    if root.night-status == "" && root.night-held: Rectangle {
+                        width: 40px;
+                        background: Style.primary-container;
+                        border-radius: 12px;
+                        border-width: resume-keys.has-focus ? 2px : 0px;
+                        border-color: Style.primary;
+                        Text {
+                            text: resume.has-hover || resume-keys.has-focus ? "Auto" : "\{round(root.warmth)}%";
+                            color: Style.on-primary-container;
+                            font-size: 13px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        resume := TouchArea {
+                            accessible-role: button;
+                            accessible-label: "Resume Night Light schedule";
+                            accessible-action-default => { root.resume-night(); }
+                            clicked => { root.resume-night(); }
+                        }
+                        resume-keys := ActionKeys {
+                            activated => { root.resume-night(); }
+                        }
+                    }
                 }
                 if presets.length > 0: HorizontalLayout {
                     height: Style.preset-height;
