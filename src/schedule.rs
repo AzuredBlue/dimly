@@ -106,14 +106,22 @@ impl App {
         self.catch_up(CATCH_UP);
     }
 
+    /// A clock or transition change affects both schedules. Changes to
+    /// individual brightness points should leave the warmth timer alone.
+    pub fn reschedule_all(&mut self) {
+        #[cfg(target_os = "linux")]
+        self.update_night_light();
+        self.reschedule();
+    }
+
     /// Like `reschedule`, but gets back to the schedule within seconds.
     pub fn resync(&mut self) {
+        #[cfg(target_os = "linux")]
+        self.update_night_light();
         self.catch_up(RESYNC);
     }
 
     fn catch_up(&mut self, within: i64) {
-        #[cfg(target_os = "linux")]
-        self.update_night_light();
         self.schedule.fade = None;
         self.schedule.timer.stop();
         if !self.config.schedule_on || self.config.schedule.is_empty() {
@@ -480,7 +488,7 @@ pub fn bind(ui: &SettingsWindow) {
         with_app(|a| {
             a.config.transition = TRANSITIONS[i as usize];
             a.config.save();
-            a.reschedule();
+            a.reschedule_all();
         })
     });
     ui.on_time_added(|| with_app(App::add_time));

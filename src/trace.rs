@@ -222,7 +222,7 @@ pub fn hooks() {
             log("clock jump");
             let now = clock().unwrap_or(0);
             CLOCK_BASE.fetch_add(to - now % 86_400_000, Ordering::Relaxed);
-            crate::with_app(crate::App::reschedule);
+            crate::with_app(crate::App::reschedule_all);
         });
     }
 }

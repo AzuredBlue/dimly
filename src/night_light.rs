@@ -398,6 +398,33 @@ mod tests {
     }
 
     #[test]
+    fn brightness_edits_leave_warmth_alone_but_clock_changes_resync_it() {
+        i_slint_backend_testing::init_no_event_loop();
+        crate::tests::start(&[]);
+        with_app(|a| {
+            a.config = config();
+            a.config.night_light = Some(true);
+            a.night.manual = Some((now(), 83));
+            a.resync();
+            assert!(a.night.held);
+            assert!(a.night.timer.running());
+
+            // Stop the timer so an unnecessary restart is observable.
+            a.night.timer.stop();
+            a.resume_schedule();
+            a.schedule_changed();
+            a.displays_changed();
+            assert!(!a.night.timer.running());
+            assert_eq!(a.night.level, 83);
+
+            a.reschedule_all();
+            assert!(a.night.timer.running());
+            assert!(a.night.held);
+            assert_eq!(a.night.level, 83);
+        });
+    }
+
+    #[test]
     fn instant_and_zero_warmth_have_no_intermediate_steps() {
         let mut c = config();
         c.transition = 0;
