@@ -352,14 +352,15 @@ export component Flyout inherits Window {
                 }
                 if root.manage-night: HorizontalLayout {
                     height: 32px;
-                    spacing: 8px;
+                    spacing: 6px;
                     Toggle {
+                        compact: true;
                         accessible-label: "Night Light";
                         checked <=> root.night-on;
                         toggled => { root.night-toggled(self.checked); }
                     }
                     Text {
-                        width: 76px;
+                        horizontal-stretch: 0;
                         text: "Night Light";
                         color: Style.secondary;
                         vertical-alignment: center;
@@ -373,7 +374,7 @@ export component Flyout inherits Window {
                     }
                     if root.night-status == "": LevelSlider {
                         horizontal-stretch: 1;
-                        track: 16px;
+                        track: 20px;
                         icon: false;
                         step: root.step;
                         label: "Warmth";
