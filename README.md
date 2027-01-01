@@ -183,6 +183,10 @@ On Windows, the executable is `target\release\dimly.exe` and settings are stored
 development files of Fontconfig and FreeType (`libfontconfig-dev` and `libfreetype-dev` on Debian
 and Ubuntu).
 
+Run `cargo test --locked` for the unit tests. On KDE, run `tools/test-night-light.sh` from
+the repository root to check fades, clock changes, recovery and restoration in a virtual
+KWin session with a private D-Bus and temporary settings.
+
 ## License
 
 MIT, see [LICENSE](LICENSE).
