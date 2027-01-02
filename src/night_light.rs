@@ -186,7 +186,27 @@ impl App {
                 with_app(|a| a.config.save());
             });
         self.night.manual = None;
-        self.apply_night_light(true);
+        if !self.night.finished
+            && !self.night.suspended
+            && self.config.night_light.is_some()
+            && (self.config.schedule_night || self.config.night_light == Some(false))
+        {
+            // Preview the full target even during daylight or with the tray
+            // switch off. Replace the next schedule tick until editing settles.
+            self.night.level = level;
+            self.night.held = false;
+            if let Some(controller) = &self.night.controller {
+                controller.preview(level);
+            }
+            self.night
+                .timer
+                .start(TimerMode::SingleShot, Duration::from_millis(1500), || {
+                    with_app(App::update_night_light)
+                });
+            self.show_night();
+        } else {
+            self.apply_night_light(true);
+        }
     }
 
     pub fn finish_night_light(&mut self) {
@@ -340,6 +360,29 @@ mod tests {
         assert_eq!(plan(&c, next - 15 * MINUTE, start.manual).level, 20);
         assert_eq!(plan(&c, next, manual).manual, None);
         assert_eq!(plan(&c, next, manual).level, 0);
+    }
+
+    #[test]
+    fn target_preview_restarts_and_returns_to_off() {
+        i_slint_backend_testing::init_no_event_loop();
+        crate::tests::start(&[]);
+        with_app(|a| {
+            a.config = config();
+            a.config.night_light = Some(false);
+            a.update_night_light();
+        });
+        let ui = SettingsWindow::new().unwrap();
+        bind_settings(&ui);
+        for level in [35, 75] {
+            ui.invoke_warmth_set(level);
+            with_app(|a| a.night.save_timer.stop());
+            i_slint_backend_testing::mock_elapsed_time(Duration::from_secs(1));
+            assert_eq!(with_app(|a| a.night.level), level as u32);
+            assert!(!ui.get_night_on());
+        }
+        i_slint_backend_testing::mock_elapsed_time(Duration::from_secs(1));
+        assert_eq!(with_app(|a| a.night.level), 0);
+        assert_eq!(ui.get_warmth(), 75);
     }
 
     #[test]
