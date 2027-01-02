@@ -12,6 +12,7 @@
 //! DIMLY_CLOCK=HH:MM gives the schedule a fake clock starting then; DIMLY_CLOCK_SCALE=N runs it
 //! N times as fast. DIMLY_MANUAL=HH:MM=value sets the first flyout row as the user would.
 //! DIMLY_JUMP=HH:MM=HH:MM changes the fake clock at the first time, like a change of system time.
+//! DIMLY_PACE_MS=<ms> is the wait between steps as Night Light catches up, instead of a second.
 //! DIMLY_EXPAND=<row>[@ms] opens that flyout row's monitor controls, after ms; the snapshot waits
 //! for them.
 //! DIMLY_INPUT=<n> then picks its nth input.

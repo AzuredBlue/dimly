@@ -9,6 +9,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 
 ICONS = {
     0xE706: "light_mode",
+    0xE708: "dark_mode",
     0xE70D: "keyboard_arrow_down",
     0xE70E: "keyboard_arrow_up",
     0xE710: "add",

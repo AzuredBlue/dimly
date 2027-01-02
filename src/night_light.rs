@@ -5,7 +5,73 @@ use crate::schedule::{DAY, MINUTE, now};
 use crate::ui::{Flyout, SettingsWindow};
 use crate::{App, with_app};
 use slint::{ComponentHandle, Timer, TimerMode, Weak};
+use std::sync::mpsc::Receiver;
 use std::time::Duration;
+
+/// The wait between steps of one percentage point when catching up, as after startup or sleep.
+const PACE: Duration = Duration::from_secs(1);
+
+pub fn pace() -> Duration {
+    #[cfg(feature = "trace")]
+    if let Some(ms) = std::env::var("DIMLY_PACE_MS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+    {
+        return Duration::from_millis(ms);
+    }
+    PACE
+}
+
+/// A request to the platform's worker.
+#[derive(Debug, PartialEq)]
+pub enum Change {
+    /// Made by the user in Dimly. None gives the system settings back.
+    Set(Option<u32>),
+    Preview(u32),
+    /// Made by the schedule. Leaves the system settings alone once they were changed outside Dimly.
+    Auto {
+        level: u32,
+        slowly: bool,
+    },
+}
+
+impl Change {
+    pub fn followed_by(self, newer: Self) -> Self {
+        match (self, newer) {
+            // A schedule step must not hide that the user asked for a change.
+            (Self::Set(Some(_)) | Self::Preview(_), Self::Auto { level, .. }) => {
+                Self::Set(Some(level))
+            }
+            (_, newer) => newer,
+        }
+    }
+
+    /// Skips requests that newer ones replace.
+    pub fn latest(self, rx: &Receiver<Self>) -> Self {
+        rx.try_iter().fold(self, Self::followed_by)
+    }
+}
+
+/// The next level on the way from one to another.
+pub fn toward(from: u32, to: u32, step: u32) -> u32 {
+    to.clamp(from.saturating_sub(step), from + step)
+}
+
+#[derive(Clone, Copy, Default, PartialEq)]
+pub enum Status {
+    #[default]
+    Applied,
+    Failed,
+    /// Paused, as the system settings were changed outside Dimly.
+    Changed,
+}
+
+#[derive(PartialEq)]
+enum Cause {
+    Schedule,
+    User,
+    Drag,
+}
 
 #[derive(Default)]
 pub struct NightLight {
@@ -17,7 +83,7 @@ pub struct NightLight {
     manual: Option<(i64, u32)>,
     held: bool,
     level: u32,
-    failed: bool,
+    status: Status,
     suspended: bool,
     flyout: Weak<Flyout>,
     settings: Weak<SettingsWindow>,
@@ -97,10 +163,10 @@ fn plan(config: &Config, t: i64, manual: Option<(i64, u32)>) -> Plan {
 
 impl App {
     pub fn update_night_light(&mut self) {
-        self.apply_night_light(false);
+        self.apply_night_light(Cause::Schedule);
     }
 
-    fn apply_night_light(&mut self, interactive: bool) {
+    fn apply_night_light(&mut self, cause: Cause) {
         let night = &mut self.night;
         if night.finished {
             return;
@@ -145,12 +211,16 @@ impl App {
         night.checked_backup = true;
         if enabled && (on.is_some() || night.controller.is_some() || recover) {
             let controller = night.controller.get_or_insert_with(Controller::new);
-            if interactive && on == Some(true) && !night.suspended {
-                if previous != night.level {
-                    controller.preview(night.level);
+            let level = night.level;
+            if cause == Cause::Drag && on == Some(true) && !night.suspended {
+                if previous != level {
+                    controller.send(Change::Preview(level));
                 }
+            } else if cause == Cause::Schedule && on.is_some() {
+                let slowly = on == Some(true) && self.config.transition > 0;
+                controller.send(Change::Auto { level, slowly });
             } else {
-                controller.set(on.map(|_| night.level));
+                controller.send(Change::Set(on.map(|_| level)));
             }
         }
         self.show_night();
@@ -164,7 +234,8 @@ impl App {
             ui.set_night_on(state == Some(true));
             ui.set_night_held(night.held);
             ui.set_warmth(night.level as f32);
-            ui.set_night_error(night.failed);
+            ui.set_night_error(night.status == Status::Failed);
+            ui.set_night_changed(night.status == Status::Changed);
             ui.set_night_suspended(night.suspended);
         }
         if let Some(ui) = night.settings.upgrade() {
@@ -172,7 +243,8 @@ impl App {
             ui.set_schedule_night(self.config.schedule_night);
             ui.set_night_on(state == Some(true));
             ui.set_warmth(self.config.warmth as i32);
-            ui.set_night_error(night.failed);
+            ui.set_night_error(night.status == Status::Failed);
+            ui.set_night_changed(night.status == Status::Changed);
             ui.set_night_suspended(night.suspended);
         }
     }
@@ -185,7 +257,6 @@ impl App {
             .start(TimerMode::SingleShot, Duration::from_millis(250), || {
                 with_app(|a| a.config.save());
             });
-        self.night.manual = None;
         if !self.night.finished
             && !self.night.suspended
             && self.config.night_light.is_some()
@@ -196,16 +267,16 @@ impl App {
             self.night.level = level;
             self.night.held = false;
             if let Some(controller) = &self.night.controller {
-                controller.preview(level);
+                controller.send(Change::Preview(level));
             }
             self.night
                 .timer
                 .start(TimerMode::SingleShot, Duration::from_millis(1500), || {
-                    with_app(App::update_night_light)
+                    with_app(|a| a.apply_night_light(Cause::User))
                 });
             self.show_night();
         } else {
-            self.apply_night_light(true);
+            self.apply_night_light(Cause::Drag);
         }
     }
 
@@ -224,7 +295,7 @@ impl App {
         let resize = self.config.night_light.is_some() != state.is_some();
         self.config.night_light = state;
         self.config.save();
-        self.update_night_light();
+        self.apply_night_light(Cause::User);
         if resize && crate::flyout::is_open() {
             crate::flyout::reposition(crate::platform::tray::anchor());
         }
@@ -239,9 +310,9 @@ pub fn suspended(paused: bool) {
     });
 }
 
-pub fn report(failed: bool) {
+pub fn report(status: Status) {
     with_app(|a| {
-        a.night.failed = failed;
+        a.night.status = status;
         a.show_night();
     });
 }
@@ -266,7 +337,7 @@ pub fn bind_settings(ui: &SettingsWindow) {
         with_app(|a| {
             a.config.schedule_night = on;
             a.config.save();
-            a.update_night_light();
+            a.apply_night_light(Cause::User);
         })
     });
 }
@@ -283,13 +354,13 @@ pub fn bind_flyout(ui: &Flyout) {
                 return a.set_target_warmth(level as u32);
             }
             a.night.manual = Some((now(), level as u32));
-            a.apply_night_light(true);
+            a.apply_night_light(Cause::Drag);
         })
     });
     ui.on_resume_night(|| {
         with_app(|a| {
             a.night.manual = None;
-            a.update_night_light();
+            a.apply_night_light(Cause::User);
         })
     });
 }
@@ -363,6 +434,47 @@ mod tests {
     }
 
     #[test]
+    fn catching_up_takes_single_steps_and_ends_on_the_target() {
+        assert_eq!(toward(0, 60, 1), 1);
+        assert_eq!(toward(60, 0, 1), 59);
+        assert_eq!(toward(50, 60, 100), 60);
+        assert_eq!(toward(0, 0, 1), 0);
+    }
+
+    #[test]
+    fn a_schedule_step_keeps_the_users_request() {
+        let auto = || Change::Auto {
+            level: 40,
+            slowly: true,
+        };
+        for user in [Change::Set(Some(30)), Change::Preview(30)] {
+            assert_eq!(user.followed_by(auto()), Change::Set(Some(40)));
+        }
+        assert_eq!(Change::Set(None).followed_by(auto()), auto());
+        assert_eq!(auto().followed_by(Change::Set(None)), Change::Set(None));
+    }
+
+    #[test]
+    fn a_new_target_keeps_the_tray_override() {
+        i_slint_backend_testing::init_no_event_loop();
+        crate::tests::start(&[]);
+        with_app(|a| {
+            a.config = config();
+            a.config.night_light = Some(true);
+            a.night.manual = Some((now(), 83));
+            a.update_night_light();
+        });
+        let ui = SettingsWindow::new().unwrap();
+        bind_settings(&ui);
+        ui.invoke_warmth_set(35);
+        with_app(|a| a.night.save_timer.stop());
+        assert_eq!(with_app(|a| a.night.level), 35);
+        i_slint_backend_testing::mock_elapsed_time(Duration::from_secs(2));
+        assert_eq!(with_app(|a| a.night.level), 83);
+        assert!(with_app(|a| a.night.held));
+    }
+
+    #[test]
     fn target_preview_restarts_and_returns_to_off() {
         i_slint_backend_testing::init_no_event_loop();
         crate::tests::start(&[]);
@@ -397,7 +509,7 @@ mod tests {
         let ui = Flyout::new().unwrap();
         let base = ui.get_flyout_height();
         bind_flyout(&ui);
-        assert_eq!(ui.get_flyout_height(), base + 44.);
+        assert_eq!(ui.get_flyout_height(), base + 52.);
         ui.invoke_warmth_set(83);
         assert!(ui.get_night_held());
         assert_eq!(ui.get_warmth(), 83.);
@@ -405,7 +517,7 @@ mod tests {
         assert!(!ui.get_night_held());
         assert_eq!(with_app(|a| a.config.warmth), 60);
         ui.set_night_on(false);
-        assert_eq!(ui.get_flyout_height(), base + 44.);
+        assert_eq!(ui.get_flyout_height(), base + 52.);
         assert_eq!(ui.get_flyout_width(), 320.);
     }
 

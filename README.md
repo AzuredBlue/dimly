@@ -71,9 +71,13 @@ Scheduling is on by default. Dimly fades to the target by sunset and back to neu
 the selected city and the same transition length as brightness. Without a city, the
 targets are 7 PM and 7 AM. Brightness scheduling can stay off.
 
+When Dimly starts or the computer wakes up in the evening, the warmth catches up slowly, by
+about 1% a second, unless the transition is set to Instant.
+
 With scheduling on, the tray slider changes warmth until the next fade. Click the
-highlighted percentage to resume immediately. The switch keeps Night Light off until
-you turn it back on. KDE may show “Color Temperature Preview” while you drag the
+highlighted clock to resume immediately. The moon button keeps Night Light off until
+you turn it back on. If you change Night Light in the system settings meanwhile, Dimly
+leaves it alone until you click **Resume** or change it in Dimly. KDE may show “Color Temperature Preview” while you drag the
 slider. Scheduled fades run without this message.
 At 0% the display is neutral (6500 K). At 100% the target is 2000 K.
 

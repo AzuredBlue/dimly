@@ -1,5 +1,5 @@
 import { Style } from "style.slint";
-import { ActionKeys, Icon, LevelSlider, PushButton, Segmented, SettingsButton, Toggle, ValueSlider } from "controls.slint";
+import { ChipButton, Icon, IconToggle, LevelSlider, PushButton, Segmented, SettingsButton, ValueSlider } from "controls.slint";
 
 export struct Row {
     name: string,
@@ -211,10 +211,13 @@ component QuickButton inherits TouchArea {
 
 component Bar inherits Rectangle {
     in property <Quick> quick;
+    /// What the Night Light button under the pointer does.
+    in property <string> night-hint;
     callback open-settings();
     callback quick-action(QuickAction);
     property <string> hint: link.has-hover ? (quick.linked ? "Unlink displays" : "Link displays")
-        : refresh.has-hover ? "Refresh displays" : resume.has-hover ? "Resume schedule" : "";
+        : refresh.has-hover ? "Refresh displays" : resume.has-hover ? "Resume schedule"
+        : night-hint;
     property <length> quick-width: ((quick.link ? 1 : 0) + 1 + (quick.resume ? 1 : 0)) * refresh.width;
     height: Style.bar-height;
     HorizontalLayout {
@@ -274,8 +277,14 @@ export component Flyout inherits Window {
     in property <bool> night-held;
     in property <bool> night-error;
     in property <bool> night-suspended;
+    /// The system's settings were changed outside Dimly, which then leaves them alone.
+    in property <bool> night-changed;
     property <string> night-status: night-error ? (Style.linux ? "KDE unavailable" : "Unavailable") : !night-on ? "Off"
+        : night-changed ? (Style.linux ? "Changed in KDE" : "Changed in Windows")
         : night-suspended ? "Paused by KDE" : "";
+    property <bool> night-left-alone: night-changed && night-on && !night-error;
+    property <bool> night-toggle-hover;
+    property <bool> night-resume-hover;
     in-out property <float> warmth;
     callback night-toggled(bool);
     callback warmth-set(int);
@@ -299,7 +308,7 @@ export component Flyout inherits Window {
     // Fixed so the size is known before the window exists and it can be created in place.
     out property <length> flyout-width: 320px;
     out property <length> flyout-height: 2 * Style.pad + row-count * Style.row-height + (row-count - 1) * Style.row-gap + Style.bar-height
-        + (manage-night ? Style.row-gap + 32px : 0)
+        + (manage-night ? Style.row-gap + Style.control-height : 0)
         + (presets.length > 0 ? Style.row-gap + Style.preset-height : 0)
         + (expanded >= 0 ? Style.row-gap + Style.panel-height : 0);
     no-frame: true;
@@ -321,6 +330,8 @@ export component Flyout inherits Window {
         VerticalLayout {
             Bar {
                 quick: root.quick;
+                night-hint: root.night-toggle-hover ? (root.night-on ? "Turn off Night Light" : "Turn on Night Light")
+                    : root.night-resume-hover ? "Resume Night Light" : "";
                 open-settings => { root.open-settings(); }
                 quick-action(a) => { root.quick-action(a); }
             }
@@ -350,27 +361,38 @@ export component Flyout inherits Window {
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
+                if presets.length > 0: HorizontalLayout {
+                    height: Style.preset-height;
+                    spacing: 8px;
+                    for p in presets: PushButton {
+                        horizontal-stretch: 1;
+                        text: "\{p}%";
+                        clicked => { root.preset(p); }
+                    }
+                }
+                // Below the presets, which only set brightness.
                 if root.manage-night: HorizontalLayout {
-                    height: 32px;
-                    spacing: 6px;
-                    Toggle {
-                        compact: true;
+                    height: Style.control-height;
+                    spacing: 12px;
+                    IconToggle {
+                        icon: "\u{E708}";
                         accessible-label: "Night Light";
                         checked <=> root.night-on;
                         toggled => { root.night-toggled(self.checked); }
+                        changed has-hover => { root.night-toggle-hover = self.has-hover; }
                     }
-                    Text {
-                        horizontal-stretch: 0;
-                        text: "Night Light";
-                        color: Style.secondary;
-                        vertical-alignment: center;
-                    }
-                    if root.night-status != "": Text {
-                        text: root.night-status;
-                        color: root.night-error ? Style.error-text : Style.secondary;
+                    if root.night-status != "": VerticalLayout {
+                        alignment: center;
                         horizontal-stretch: 1;
-                        horizontal-alignment: right;
-                        vertical-alignment: center;
+                        Text {
+                            text: "Night Light";
+                            color: Style.text;
+                        }
+                        Text {
+                            text: root.night-status;
+                            font-size: 12px;
+                            color: root.night-error ? Style.error : Style.secondary;
+                        }
                     }
                     if root.night-status == "": LevelSlider {
                         horizontal-stretch: 1;
@@ -381,47 +403,25 @@ export component Flyout inherits Window {
                         value <=> root.warmth;
                         changed(v) => { root.warmth-set(v); }
                     }
+                    // As wide as the button below, so the slider keeps its size while dragged.
                     if root.night-status == "" && !root.night-held: Text {
-                        width: 40px;
-                        text: "\{round(root.warmth)}%";
+                        width: 44px;
+                        text: round(root.warmth);
                         color: Style.primary;
-                        font-size: 13px;
-                        font-weight: 600;
-                        horizontal-alignment: center;
+                        font-weight: 700;
+                        horizontal-alignment: right;
                         vertical-alignment: center;
                     }
-                    if root.night-status == "" && root.night-held: Rectangle {
-                        width: 40px;
-                        background: Style.primary-container;
-                        border-radius: 12px;
-                        border-width: resume-keys.has-focus ? 2px : 0px;
-                        border-color: Style.primary;
-                        Text {
-                            text: resume.has-hover || resume-keys.has-focus ? "Auto" : "\{round(root.warmth)}%";
-                            color: Style.on-primary-container;
-                            font-size: 13px;
-                            font-weight: 600;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
+                    if root.night-left-alone || (root.night-status == "" && root.night-held): ChipButton {
+                        width: root.night-left-alone ? 80px : 44px;
+                        icon: "\u{E823}";
+                        text: root.night-left-alone ? "Resume" : round(root.warmth);
+                        accessible-label: "Resume Night Light";
+                        changed has-hover => { root.night-resume-hover = self.has-hover; }
+                        clicked => {
+                            root.night-resume-hover = false;
+                            root.resume-night();
                         }
-                        resume := TouchArea {
-                            accessible-role: button;
-                            accessible-label: "Resume Night Light schedule";
-                            accessible-action-default => { root.resume-night(); }
-                            clicked => { root.resume-night(); }
-                        }
-                        resume-keys := ActionKeys {
-                            activated => { root.resume-night(); }
-                        }
-                    }
-                }
-                if presets.length > 0: HorizontalLayout {
-                    height: Style.preset-height;
-                    spacing: 8px;
-                    for p in presets: PushButton {
-                        horizontal-stretch: 1;
-                        text: "\{p}%";
-                        clicked => { root.preset(p); }
                     }
                 }
             }

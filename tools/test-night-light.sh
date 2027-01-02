@@ -37,6 +37,11 @@ cleanup() {
 trap cleanup EXIT
 export WAYLAND_DISPLAY=night-test TMPDIR="$PWD"
 backup=.config/dimly/night-light.backup
+# Dimly catches up by a step a second. Only check that pace once.
+export DIMLY_PACE_MS=20
+edit_kde() {
+    kwriteconfig6 --file kwinrc --group NightColor --key NightTemperature --notify "$1"
+}
 expect_target() {
     for attempt in {1..100}; do
         if [[ $(busctl --user get-property org.kde.KWin /org/kde/KWin/NightLight \
@@ -66,6 +71,22 @@ start_dimly on auto 5150
 stop_dimly
 expect_target 3900
 start_dimly off auto 6500
+stop_dimly
+expect_target 3900
+
+# Starting late in the evening must not jump to the target. First let KWin settle.
+sleep 2.5
+unset DIMLY_PACE_MS
+printf 'night_light\ton\t100\tauto\n' > .config/dimly/settings.txt
+DIMLY_CLOCK=20:00 "$DIMLY" &
+app=$!
+sleep 4
+slow=$(busctl --user get-property org.kde.KWin /org/kde/KWin/NightLight org.kde.KWin.NightLight currentTemperature)
+if (( ${slow#u } >= 3900 || ${slow#u } < 3600 )); then
+    echo "Night Light did not ease towards its target ($slow)" >&2
+    exit 1
+fi
+export DIMLY_PACE_MS=20
 stop_dimly
 expect_target 3900
 
@@ -118,9 +139,34 @@ grep -qx 'Mode=DarkLight' .config/kwinrc
 
 # An edit made in KDE while Dimly is open must survive shutdown.
 start_dimly on manual 3800
-kwriteconfig6 --file kwinrc --group NightColor --key NightTemperature --notify 3350
+edit_kde 3350
 stop_dimly
 grep -qx 'NightTemperature=3350' .config/kwinrc
+edit_kde 3900
+
+# It must also survive the steps of a fade, here one every second.
+printf 'night_light\ton\t60\tauto\ntransition\t30\n' > .config/dimly/settings.txt
+DIMLY_CLOCK_SCALE=30 "$DIMLY" &
+app=$!
+sleep 4
+grep -qx 'Mode=Constant' .config/kwinrc
+edit_kde 3350
+sleep 4
+grep -qx 'NightTemperature=3350' .config/kwinrc
+stop_dimly
+grep -qx 'NightTemperature=3350' .config/kwinrc
+grep -qx 'Mode=DarkLight' .config/kwinrc
+edit_kde 3900
+
+# An edit made after a crash is newer than the backup.
+start_dimly on manual 3800
+kill -KILL "$app"
+wait "$app" 2>/dev/null || true
+edit_kde 3350
+start_dimly on auto 5150
+stop_dimly
+grep -qx 'NightTemperature=3350' .config/kwinrc
+grep -qx 'Mode=DarkLight' .config/kwinrc
 echo "KWin Night Light checks passed"
 SESSION
 then

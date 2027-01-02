@@ -384,6 +384,7 @@ export component SettingsWindow inherits Window {
     in-out property <bool> manage-night;
     in property <bool> night-error;
     in property <bool> night-suspended;
+    in property <bool> night-changed;
     in property <bool> night-on;
     in property <int> warmth;
     callback manage-night-toggled(bool);
@@ -541,16 +542,18 @@ export component SettingsWindow inherits Window {
             }
             if root.night-available: Card {
                 Setting {
-                    icon: "\u{E706}";
+                    icon: "\u{E708}";
                     title: "Manage Night Light";
                     description: root.night-error ? "Couldn’t update Night Light"
                         : !root.manage-night ? (Style.linux ? "Let Dimly control KDE Night Light while running"
                             : "Control Windows Night Light while running (experimental)")
-                        : !root.night-on ? "Off in the tray. Turn it on there to apply warmth."
+                        : !root.night-on ? "Turned off in the tray"
+                        : root.night-changed ? (Style.linux ? "Changed in KDE. Resume in the tray."
+                            : "Changed in Windows. Resume in the tray.")
                         : root.night-suspended ? "Paused by KDE or another app"
-                        : root.schedule-night ? "Automatic · Change timing in Schedule"
-                        : "Manual · Adjust warmth here or in the tray";
-                    description-color: root.night-error ? Style.error-text : Style.secondary;
+                        : root.schedule-night ? "Follows the schedule"
+                        : "Stays at the target warmth";
+                    description-color: root.night-error ? Style.error : Style.secondary;
                     Toggle {
                         checked <=> root.manage-night;
                         toggled => { root.manage-night-toggled(self.checked); }
@@ -718,7 +721,7 @@ export component SettingsWindow inherits Window {
                 }
                 if root.manage-night: Divider { }
                 if root.manage-night: Setting {
-                    icon: "\u{E706}";
+                    icon: "\u{E708}";
                     title: "Schedule Night Light";
                     description: !root.schedule-night ? "Use the warmth set in General"
                         : root.city == "" ? "Warm by 7 PM, neutral by 7 AM"
